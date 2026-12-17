@@ -12,7 +12,8 @@ data class Frame(val mood: MoodDef, val baseMoodId: String, val line: String, va
 private data class ActiveReaction(val trigger: String, val mood: String, val line: String, val untilMs: Long)
 
 object Lines {
-    private val VAR = Regex("\\{(\\w+)}")
+    // Both braces escaped: Android's regex engine (ICU) rejects a bare "}", unlike desktop Java.
+    private val VAR = Regex("\\{(\\w+)\\}")
     private val FRIENDLY = mapOf(
         "code" to "VS Code", "studio64" to "Android Studio", "idea64" to "IntelliJ", "chrome" to "Chrome",
         "msedge" to "Edge", "firefox" to "Firefox", "winword" to "Word", "excel" to "Excel",
