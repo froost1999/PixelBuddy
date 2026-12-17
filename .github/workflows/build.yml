@@ -69,9 +69,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk PixelBuddy.apk
-          gh release delete latest --yes --cleanup-tag || true
-          gh release create latest PixelBuddy.apk --prerelease --target "$GITHUB_SHA" \
-            --title "Latest build" --notes "Built from ${GITHUB_SHA::7}. Install PixelBuddy.apk on the phone."
+          notes="Built from ${GITHUB_SHA::7}. Install PixelBuddy.apk on the phone."
+          # GitHub's API sometimes answers "HTTP 500" for a moment, so each call gets a few tries.
+          retry() { for i in 1 2 3 4; do "$@" && return 0; echo "Retrying in $((i * 5)) s..."; sleep $((i * 5)); done; return 1; }
+          # The release is updated in place (never deleted), so a failed call can't leave it half gone.
+          if gh release view latest >/dev/null 2>&1 || ! gh release create latest PixelBuddy.apk --prerelease \
+               --target "$GITHUB_SHA" --title "Latest build" --notes "$notes"; then
+            retry gh release upload latest PixelBuddy.apk --clobber
+            retry gh release edit latest --notes "$notes" --prerelease
+            git push -f origin "$GITHUB_SHA:refs/tags/latest" || echo "Couldn't move the tag; the APK is updated anyway."
+          fi
 
       - name: Keep the reports if something failed
         if: failure()
