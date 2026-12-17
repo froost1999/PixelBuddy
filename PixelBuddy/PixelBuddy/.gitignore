@@ -1,0 +1,28 @@
+# Build output
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/*.iml
+android/app/*.iml
+android/captures/
+.kotlin/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# Created by the PC companion when it runs: secrets and your own data stay on the PC
+companion/config.json
+companion/buddy_token.txt
+companion/buddy_cert.pem
+companion/buddy_key.pem
+companion/pairing_qr.png
+companion/diary/
+
+# OS clutter
+.DS_Store
+Thumbs.db

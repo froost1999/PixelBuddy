@@ -1,0 +1,82 @@
+# Builds the Pixel Buddy APK on GitHub's servers on every push to main (or when you press
+# "Run workflow" on the Actions tab), runs both test suites, and puts the APK on a release
+# called "latest" so it's one tap to download on the phone.
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # to update the "latest" release
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  companion-tests:
+    name: PC companion tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: companion
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pytest
+      - run: python -m pytest -q
+
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-34 build-tools;34.0.0"
+
+      - uses: gradle/actions/setup-gradle@v4   # caches downloads and checks the wrapper jar
+
+      - name: Unit tests
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon testDebugUnitTest
+
+      - name: Build the APK
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Keep the APK with this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: PixelBuddy-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish to the "latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk PixelBuddy.apk
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest PixelBuddy.apk --prerelease --target "$GITHUB_SHA" \
+            --title "Latest build" --notes "Built from ${GITHUB_SHA::7}. Install PixelBuddy.apk on the phone."
+
+      - name: Keep the reports if something failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-reports
+          path: android/app/build/reports
+          if-no-files-found: ignore

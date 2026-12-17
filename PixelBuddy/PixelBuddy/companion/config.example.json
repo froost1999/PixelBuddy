@@ -1,0 +1,20 @@
+{
+  "_comment": "Copy to config.json and keep only what you change. Full defaults: pixelbuddy/config.py",
+  "launch": {
+    "browser": "https://www.google.com",
+    "spotify": "spotify:",
+    "obsidian": "obsidian:"
+  },
+  "features": {"typing": true, "cursor": true, "audio": true, "downloads": true, "temps": true},
+  "lhm_url": null,
+  "smart": {"enabled": false, "interval_sec": 90},
+  "macros": {
+    "extra_apps": [
+      {"match": ["obsidian"], "title": "Obsidian", "buttons": [
+        {"id": "palette", "label": "Commands", "keys": "ctrl+p"},
+        {"id": "daily", "label": "Daily note", "keys": "alt+d"},
+        {"id": "graph", "label": "Graph", "keys": "ctrl+g"}
+      ]}
+    ]
+  }
+}

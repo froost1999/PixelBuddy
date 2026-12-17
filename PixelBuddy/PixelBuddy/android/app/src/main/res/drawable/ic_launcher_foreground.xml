@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mochi cat, on the 108dp adaptive-icon grid (content kept inside the 66dp safe zone). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFC8DD" android:pathData="M31,44L37,26L50,39Z" />
+    <path android:fillColor="#FFFFC8DD" android:pathData="M77,44L71,26L58,39Z" />
+    <path android:fillColor="#FFFF9EB5" android:pathData="M35,41L38,31L45,38Z" />
+    <path android:fillColor="#FFFF9EB5" android:pathData="M73,41L70,31L63,38Z" />
+    <path android:fillColor="#FFFFC8DD"
+        android:pathData="M54,34C70,34 80,44 80,58C80,72 70,80 54,80C38,80 28,72 28,58C28,44 38,34 54,34Z" />
+    <path android:fillColor="#FF3B2F40" android:pathData="M44,56m-3,0a3,3.6 0,1 1,6 0a3,3.6 0,1 1,-6 0" />
+    <path android:fillColor="#FF3B2F40" android:pathData="M64,56m-3,0a3,3.6 0,1 1,6 0a3,3.6 0,1 1,-6 0" />
+    <path android:strokeColor="#FF3B2F40" android:strokeWidth="2.2" android:strokeLineCap="round"
+        android:pathData="M50,64Q54,68 58,64" />
+    <path android:fillColor="#66FF8FAB" android:pathData="M38,64m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0" />
+    <path android:fillColor="#66FF8FAB" android:pathData="M70,64m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0" />
+</vector>
