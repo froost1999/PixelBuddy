@@ -1,0 +1,119 @@
+# Pixel Buddy v2.2 – verification checklist
+
+Run the automated checks first, then the on-device checks on a Pixel + Windows PC on the
+same Wi-Fi. Tick each box; anything that fails goes back as a bug with the step ID.
+
+## A. Automated (every change)
+- [ ] A1 `cd companion && python -m pytest` → all pass
+- [ ] A2 `cd android && ./gradlew test` → all pass
+- [ ] A3 `./gradlew assembleDebug` → builds with no errors (first full build of v2: fix any compile error here before device tests)
+- [ ] A4 Changed `protocol/fixtures/messages.json`? Both A1 and A2 still pass
+
+## B. Pairing & connection
+- [ ] B1 Fresh install opens on "Find your PC". Upgrading from v1 keeps the old PC (as plain ws://)
+- [ ] B2 `python companion.py` prints address, code, "wss:// (pinned certificate)" and a QR
+- [ ] B3 Scan QR in the app → "Paired with …", top bar turns green, PC console shows `[+] phone connected`
+- [ ] B4 Scan the same QR with the Pixel camera app → opens Pixel Buddy and pairs
+- [ ] B5 With zeroconf installed, the PC appears under "Pick it from your Wi-Fi"; pairing with the code works
+- [ ] B6 Wrong pairing code → red "Wrong pairing code" under the status
+- [ ] B7 Delete `buddy_cert.pem`, restart companion → phone shows "certificate changed"; re-scan QR fixes it
+- [ ] B8 Two PCs saved → switching in Setup connects to the chosen one
+- [ ] B9 Old v1 phone build + `python companion.py --no-tls` still works (legacy protocol)
+- [ ] B10 Tray: `--tray` shows the icon; Show pairing QR opens the PNG; Start with Windows survives a reboot; Quit stops it
+
+## C. Moods from the PC
+- [ ] C1 VS Code in front → glasses; Chrome → eyes scan; Spotify playing → dances with notes
+- [ ] C2 Teams/Zoom → headset; a game → controller; Word/Obsidian → writing
+- [ ] C3 Type fast (>300 keys/min) in any app → excited with sparkles
+- [ ] C4 CPU stress ≥90% → sweating/shaking; 5 min idle → sleeps
+- [ ] C5 Mouse moves on the PC → buddy's eyes follow (Eyes follow your PC mouse on)
+- [ ] C6 Music with beat-sync on (pycaw installed) → bounce follows the loudness
+- [ ] C7 Laptop on battery below 15% → "almost out" mood
+- [ ] C8 With nvidia-smi or LHM: HUD shows temps; CPU ≥90 °C → hot mood with steam
+- [ ] C9 A file finishes downloading in ~/Downloads → "Download done 📦" (partial .crdownload ignored)
+- [ ] C10 `python buddy_hook.py build fail` → oops reaction + buzz; `build pass` → proud
+- [ ] C11 Stop the companion → buddy lonely within ~20 s; restart → reconnects by itself
+
+## D. Phone sensors & notifications
+- [ ] D1 Plug in the charger → "Yum, electricity ⚡"; phone battery <15% unplugged → asks to charge
+- [ ] D2 Cover the light sensor / dark room → sleeps; lights on → wakes
+- [ ] D3 Shake the phone → dizzy with stars (cooldown: one reaction per shake)
+- [ ] D4 Put the phone face down for ~1 s → hiding
+- [ ] D5 Tilt left/right (PC mouse still) → eyes slide; works in landscape too
+- [ ] D6 Grant notification access → a Discord/WhatsApp message makes it perk up with the app name (never the text)
+- [ ] D7 Calendar on → event starting in ≤5 min → "Meeting in N min ⏰" once per event
+
+## E. Modes
+- [ ] E1 Focus: Start → ring counts down; distraction app (e.g. Discord) in front → side-eye; session end → chime, 🍅, XP
+- [ ] E2 Meeting: buddy wears a sleep mask; Mute/Camera trigger the meeting app's hotkeys; DND button asks for access then toggles phone DND
+- [ ] E3 Macros: layout title changes when switching VS Code ↔ Chrome ↔ Premiere; buttons fire the right shortcuts
+- [ ] E4 Slides: Next/Prev work in PowerPoint and Google Slides; volume keys act as clicker only in this mode
+- [ ] E5 HUD: gauges update; shows the hint when no temperature source is available
+- [ ] E6 Play: catch-the-hearts round runs 30 s, golden = 3 points, XP added at the end
+- [ ] E7 Desk: big clock, weather, now playing; dims after 2 min / at night; content shifts slightly each minute
+- [ ] E8 Bedside: very dim red clock, sleep sound plays and fades at the timer; alarm at the set time brightens the screen, chimes and vibrates; Snooze and "I'm up" work
+- [ ] E9 Charging + landscape with "Desk mode when docked" on → switches to Desk; unplug → back to Home
+
+## F. Pixel extras
+- [ ] F1 Rotate to landscape / unfold → two panes (buddy left, controls right); portrait → stacked
+- [ ] F2 Screensaver: Settings > Display > Screen saver > Pixel Buddy → shows desk clock + buddy while charging
+- [ ] F3 Widget: add it; shows mood emoji, line and stat bars; tap opens the app; updates within ~15 min when closed
+- [ ] F4 Quick Settings tile: shows mood + name, active when connected; tap opens the app
+- [ ] F5 "Stay connected in the background" on → notification appears, buddy keeps reacting with the app closed; Stop action turns it off
+
+## G. Buddy life
+- [ ] G1 Tap head / ears / cheeks / belly → four different reactions; cheek purrs (haptics on)
+- [ ] G2 Leave it alone in a calm mood → yawns, stretches, tail-chases or dozes off mid-sentence
+- [ ] G3 Feed → hunger drops, "Nom nom"; level-up → celebrate; new species/outfit unlock announced
+- [ ] G4 Locked species/outfits show 🔒 with their level; December + Outfit "Auto" → Santa hat
+- [ ] G5 Rename + change personality → lines change (e.g. Sassy) and persist after restart
+- [ ] G6 Stats drift with the app closed for a few hours (hungrier, sleepier at night); "I missed you" after 6 h away
+
+## H. Data-driven rules & skins
+- [ ] H1 Rules editor: add a keyword to a group (e.g. `notepad` to coding) → mood changes immediately, no rebuild
+- [ ] H2 Raw JSON with a typo → Check shows the error; Save refuses; Reset restores defaults
+- [ ] H3 Export rules → re-import the file → same behaviour
+- [ ] H4 Import a skin JSON with a new species → appears in Species (with its unlock level)
+
+## I. Smart mode & privacy
+- [ ] I1 Smart off by default on both sides; phone toggle says "Your PC doesn't offer this" without ANTHROPIC_API_KEY
+- [ ] I2 With key + tray toggle + phone toggle → a short comment every ~90 s
+- [ ] I3 Bitwarden/1Password or a "NetBanking" browser tab in front → no screenshot taken (no comment)
+- [ ] I4 Phone never receives window titles (spot-check PC console / protocol: only process names)
+
+## J. Robustness
+- [ ] J1 Wi-Fi off/on on the phone → reconnects without restarting the app
+- [ ] J2 Corrupt `config.json` → companion starts with defaults and prints a warning
+- [ ] J3 Kill the app from recents while "Stay connected" is on → service restarts; no crash loop
+
+## K. Cuteness, naming & voice (v2.1)
+Compare against `PixelBuddy-v2.1-preview.png` (rendered from the same drawing code).
+- [ ] K1 First launch (or first launch after updating) shows "Hi! I'm new here 🥺👉👈"; picking a name shows heart eyes + "{name}? I LOVE it!!"; "Keep Mochi" closes it for good
+- [ ] K2 Tap the "🐾 Name ✏️ · Lv N" badge → rename card; 🎲 and the suggestion chips fill the field; "More ✨" reshuffles; emoji and Hindi names work; 16-character limit
+- [ ] K3 Long-press the buddy → same rename card; a normal tap still pets
+- [ ] K4 New name appears in the speech lines, widget, Quick Settings tile and the background notification
+- [ ] K5 Face: big glossy eyes set low and wide, tiny ω mouth, pink cheeks, soft outline, belly patch, toe lines on the feet
+- [ ] K6 Paws: waves when you open the app, cheers when petted/celebrating, covers its eyes when the phone is face down, holds the controller when gaming
+- [ ] K7 Petting: stretch on the hop, squish on landing, hearts burst above the head; head pats → heart eyes; ears → "> <"; cheeks → purr
+- [ ] K8 Life: occasional double blinks and ear twitches; idle blep and little waves in calm moods
+- [ ] K9 Chirpy voice: reactions are babbled once (no overlapping chatter); mood changes speak at most every 20 s; "Chirpy voice" off or Sounds off = silent; pets don't boop *and* babble
+- [ ] K10 Bunny, bear, frog and fox stay pastel in every mood (no muddy greys)
+
+## L. Daily diary (v2.2)
+Compare against `PixelBuddy-v2.2-diary-preview.png` (rendered from the same chart code with sample data).
+- [ ] L1 Update the PC companion too; the console shows the `diary` capability in hello, and `companion/diary/YYYY-MM-DD.json` appears within a minute of using the PC (and is rewritten at least every 60 s)
+- [ ] L2 Open 📔 from the top bar: Day page shows today's entry in the buddy's words, with the face it wore most today
+- [ ] L3 Tiles for today say "so far today"; go back a day with ◀ and they say "+/− … vs 7-day avg"; ▶ is disabled on today
+- [ ] L4 Hours chart: tap a column → "10:00–11:00 · 46 min · mostly VS Code", others turn pale; tap again clears
+- [ ] L5 "What we did" colours match the week chart's colours for the same kind (coding is always blue, etc.); editing a rule group re-sorts old days
+- [ ] L6 Pick a mood face and type a note, leave and reopen the app → both kept for that day; tapping the same face clears it
+- [ ] L7 Pet, feed, play a game, finish a focus session, get a 20-20-20 nudge, a notification ping and a build hook → each shows under "Little things" (and in the entry)
+- [ ] L8 Bedside mode for 20+ minutes then exit (or "I'm up") → sleep shows on the day you woke up; under 20 minutes → not counted
+- [ ] L9 Week / Month: streak tiles, stacked "Time together, by kind" with legend in rows, focus columns with a dashed average, mood line (no area fill, dots at 1 and 5 not clipped), sleep, keys
+- [ ] L10 "📋 Show numbers" lists the same values as the charts; TalkBack reads each chart's description
+- [ ] L11 ⬇️ CSV saves a file that opens in Excel/Sheets with one row per day
+- [ ] L12 Turn the PC off for a day, then reconnect → past days fill in from the PC's diary (first connect fetches ~4 months); with the phone offline the diary still shows the cached days
+- [ ] L13 With an older (2.1) companion, the diary still fills from what the phone saw while connected, and the hint says so
+- [ ] L14 After 20:00 with 30+ min together, opening the app shows the recap line once ("We did 2 h 40 min together today!…"); not again that day
+- [ ] L15 `features.diary: false` in `config.json` → no diary folder, no `diary` capability; the phone falls back to its own counting
+- [ ] L16 Midnight while the app is open: new day starts on both sides; yesterday's page is complete

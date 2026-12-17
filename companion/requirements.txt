@@ -1,0 +1,9 @@
+websockets>=12
+psutil>=5.9
+cryptography>=42        # wss:// certificate
+zeroconf>=0.132         # auto-discovery (mDNS)
+qrcode>=7.4             # pairing QR
+Pillow>=10              # tray icon, QR image, smart-mode screenshots
+pystray>=0.19           # tray app
+pycaw>=20240316; sys_platform == "win32"    # music beat level + mic mute
+comtypes>=1.2; sys_platform == "win32"
