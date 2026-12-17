@@ -4,8 +4,10 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
@@ -73,47 +75,50 @@ fun SetupScreen(graph: Graph, canClose: Boolean, onDone: () -> Unit) {
             .addOnFailureListener { toast("Couldn't open the scanner: ${it.message}") }
     }
 
-    Column(
-        Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Find your PC 🐾", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
-            if (canClose) TextButton(onClick = onDone) { Text("Done") }
+    // Two columns in landscape: the quick ways on the left, typing it in and your saved PCs on the right.
+    Column(Modifier.fillMaxSize().padding(Space.m), verticalArrangement = Arrangement.spacedBy(Space.m)) {
+        ScreenHeader("Find your PC 🐾") {
+            TextButton(onClick = onDone, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (pcs.isEmpty()) "Later" else "Done") }
         }
-        Card {
-            SectionTitle("1. Scan the QR")
-            Hint("Run the companion on your PC (python companion.py, or the tray icon > Show pairing QR) and scan the code it shows. " +
-                "This also pins the PC's certificate, so the connection is encrypted and can't be swapped.")
-            Button(onClick = ::scan) { Text("📷 Scan QR code") }
-        }
-        Card {
-            SectionTitle("2. Or pick it from your Wi-Fi")
-            if (found.isEmpty()) Hint("Looking… (the PC needs 'pip install zeroconf' and the same Wi-Fi)")
-            found.forEach { f ->
-                FilledTonalButton(onClick = { askCodeFor = f }, modifier = Modifier.fillMaxWidth()) {
-                    Text("💻 ${f.name}  ·  ${f.host}${if (f.tls) "  🔒" else ""}")
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.m)) {
+                Card(Modifier.fillMaxWidth()) {
+                    SectionTitle("1. Scan the QR")
+                    Hint("Run the companion on your PC (python companion.py, or the tray icon › Show pairing QR) and scan the code it shows. " +
+                        "This also pins the PC's certificate, so the connection is encrypted and can't be swapped.")
+                    Button(onClick = ::scan, modifier = Modifier.heightIn(min = 52.dp)) { Text("📷 Scan QR code") }
                 }
-            }
-        }
-        Card { ManualEntry(graph) { toast("Saved ${it.name}"); onDone() } }
-        if (pcs.isNotEmpty()) {
-            Card {
-                SectionTitle("Your PCs")
-                pcs.forEach { pc ->
-                    val active = pc.id == (settings.activePcId ?: pcs.first().id)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = active, onClick = { graph.settings.update { it.copy(activePcId = pc.id) } })
-                        Column(Modifier.weight(1f)) {
-                            Text(pc.name, color = Ink)
-                            Hint("${pc.host}:${pc.port} · ${if (pc.tls) if (pc.pin != null) "🔒 pinned" else "🔒 pins on first connect" else "plain ws://"}")
+                Card(Modifier.fillMaxWidth()) {
+                    SectionTitle("2. Or pick it from your Wi-Fi")
+                    if (found.isEmpty()) Hint("Looking… (the PC needs 'pip install zeroconf' and the same Wi-Fi)")
+                    found.forEach { f ->
+                        FilledTonalButton(onClick = { askCodeFor = f }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                            Text("💻 ${f.name}  ·  ${f.host}${if (f.tls) "  🔒" else ""}")
                         }
-                        TextButton(onClick = { graph.pcs.remove(pc.id) }) { Text("Remove") }
                     }
                 }
             }
+            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.m)) {
+                Card(Modifier.fillMaxWidth()) { ManualEntry(graph) { toast("Saved ${it.name}"); onDone() } }
+                if (pcs.isNotEmpty()) {
+                    Card(Modifier.fillMaxWidth()) {
+                        SectionTitle("Your PCs")
+                        pcs.forEach { pc ->
+                            val active = pc.id == (settings.activePcId ?: pcs.first().id)
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 56.dp)) {
+                                RadioButton(selected = active, onClick = { graph.settings.update { it.copy(activePcId = pc.id) } })
+                                Column(Modifier.weight(1f)) {
+                                    Text(pc.name, color = Ink)
+                                    Hint("${pc.host}:${pc.port} · ${if (pc.tls) if (pc.pin != null) "🔒 pinned" else "🔒 pins on first connect" else "plain ws://"}")
+                                }
+                                TextButton(onClick = { graph.pcs.remove(pc.id) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Remove") }
+                            }
+                        }
+                    }
+                }
+                Hint("Away from home? Install Tailscale on both devices and enter the PC's Tailscale IP (100.x.y.z) or MagicDNS name.")
+            }
         }
-        Hint("Away from home? Install Tailscale on both devices and enter the PC's Tailscale IP (100.x.y.z) or MagicDNS name manually.")
     }
 
     askCodeFor?.let { f ->
@@ -165,5 +170,5 @@ private fun ManualEntry(graph: Graph, onSaved: (PcProfile) -> Unit) {
         }
         Switch(checked = secure, onCheckedChange = { secure = it })
     }
-    Button(onClick = { candidate?.let { onSaved(graph.savePc(it)) } }, enabled = candidate != null) { Text("Connect") }
+    Button(onClick = { candidate?.let { onSaved(graph.savePc(it)) } }, enabled = candidate != null, modifier = Modifier.heightIn(min = 52.dp)) { Text("Connect") }
 }

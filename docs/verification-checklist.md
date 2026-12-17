@@ -1,4 +1,4 @@
-# Pixel Buddy v2.2 – verification checklist
+# Pixel Buddy v2.3 – verification checklist
 
 Run the automated checks first, then the on-device checks on a Pixel + Windows PC on the
 same Wi-Fi. Tick each box; anything that fails goes back as a bug with the step ID.
@@ -49,13 +49,13 @@ same Wi-Fi. Tick each box; anything that fails goes back as a bug with the step 
 - [ ] E3 Macros: layout title changes when switching VS Code ↔ Chrome ↔ Premiere; buttons fire the right shortcuts
 - [ ] E4 Slides: Next/Prev work in PowerPoint and Google Slides; volume keys act as clicker only in this mode
 - [ ] E5 HUD: gauges update; shows the hint when no temperature source is available
-- [ ] E6 Play: catch-the-hearts round runs 30 s, golden = 3 points, XP added at the end
+- [ ] E6 (removed in v2.3) There is no Play mode anywhere: not in the rail, Home, or Settings
 - [ ] E7 Desk: big clock, weather, now playing; dims after 2 min / at night; content shifts slightly each minute
 - [ ] E8 Bedside: very dim red clock, sleep sound plays and fades at the timer; alarm at the set time brightens the screen, chimes and vibrates; Snooze and "I'm up" work
 - [ ] E9 Charging + landscape with "Desk mode when docked" on → switches to Desk; unplug → back to Home
 
 ## F. Pixel extras
-- [ ] F1 Rotate to landscape / unfold → two panes (buddy left, controls right); portrait → stacked
+- [ ] F1 The app always opens in landscape and stays there when you turn the phone (it flips between the two landscape sides)
 - [ ] F2 Screensaver: Settings > Display > Screen saver > Pixel Buddy → shows desk clock + buddy while charging
 - [ ] F3 Widget: add it; shows mood emoji, line and stat bars; tap opens the app; updates within ~15 min when closed
 - [ ] F4 Quick Settings tile: shows mood + name, active when connected; tap opens the app
@@ -64,8 +64,8 @@ same Wi-Fi. Tick each box; anything that fails goes back as a bug with the step 
 ## G. Buddy life
 - [ ] G1 Tap head / ears / cheeks / belly → four different reactions; cheek purrs (haptics on)
 - [ ] G2 Leave it alone in a calm mood → yawns, stretches, tail-chases or dozes off mid-sentence
-- [ ] G3 Feed → hunger drops, "Nom nom"; level-up → celebrate; new species/outfit unlock announced
-- [ ] G4 Locked species/outfits show 🔒 with their level; December + Outfit "Auto" → Santa hat
+- [ ] G3 🥕 Feed → tummy meter fills, "Nom nom"; level-up → celebrate; new coat/outfit unlock announced
+- [ ] G4 Locked coats/outfits show 🔒 with their level; December + Outfit "Seasonal" → Santa hat
 - [ ] G5 Rename + change personality → lines change (e.g. Sassy) and persist after restart
 - [ ] G6 Stats drift with the app closed for a few hours (hungrier, sleepier at night); "I missed you" after 6 h away
 
@@ -73,7 +73,7 @@ same Wi-Fi. Tick each box; anything that fails goes back as a bug with the step 
 - [ ] H1 Rules editor: add a keyword to a group (e.g. `notepad` to coding) → mood changes immediately, no rebuild
 - [ ] H2 Raw JSON with a typo → Check shows the error; Save refuses; Reset restores defaults
 - [ ] H3 Export rules → re-import the file → same behaviour
-- [ ] H4 Import a skin JSON with a new species → appears in Species (with its unlock level)
+- [ ] H4 Import a skin JSON with a new bunny coat → appears under Coat (with its unlock level)
 
 ## I. Smart mode & privacy
 - [ ] I1 Smart off by default on both sides; phone toggle says "Your PC doesn't offer this" without ANTHROPIC_API_KEY
@@ -89,8 +89,8 @@ same Wi-Fi. Tick each box; anything that fails goes back as a bug with the step 
 ## K. Cuteness, naming & voice (v2.1)
 Compare against `PixelBuddy-v2.1-preview.png` (rendered from the same drawing code).
 - [ ] K1 First launch (or first launch after updating) shows "Hi! I'm new here 🥺👉👈"; picking a name shows heart eyes + "{name}? I LOVE it!!"; "Keep Mochi" closes it for good
-- [ ] K2 Tap the "🐾 Name ✏️ · Lv N" badge → rename card; 🎲 and the suggestion chips fill the field; "More ✨" reshuffles; emoji and Hindi names work; 16-character limit
-- [ ] K3 Long-press the buddy → same rename card; a normal tap still pets
+- [ ] K2 Settings › Your bunny › Name: typing renames it; 🎲 picks a random cute name; emoji and Hindi names work; 16-character limit
+- [ ] K3 Long-pressing the bunny or tapping its name pill does NOT rename it; a tap still pets
 - [ ] K4 New name appears in the speech lines, widget, Quick Settings tile and the background notification
 - [ ] K5 Face: big glossy eyes set low and wide, tiny ω mouth, pink cheeks, soft outline, belly patch, toe lines on the feet
 - [ ] K6 Paws: waves when you open the app, cheers when petted/celebrating, covers its eyes when the phone is face down, holds the controller when gaming
@@ -107,7 +107,7 @@ Compare against `PixelBuddy-v2.2-diary-preview.png` (rendered from the same char
 - [ ] L4 Hours chart: tap a column → "10:00–11:00 · 46 min · mostly VS Code", others turn pale; tap again clears
 - [ ] L5 "What we did" colours match the week chart's colours for the same kind (coding is always blue, etc.); editing a rule group re-sorts old days
 - [ ] L6 Pick a mood face and type a note, leave and reopen the app → both kept for that day; tapping the same face clears it
-- [ ] L7 Pet, feed, play a game, finish a focus session, get a 20-20-20 nudge, a notification ping and a build hook → each shows under "Little things" (and in the entry)
+- [ ] L7 Pet, feed, finish a focus session, get a 20-20-20 nudge, a notification ping and a build hook → each shows under "Little things" (and in the entry)
 - [ ] L8 Bedside mode for 20+ minutes then exit (or "I'm up") → sleep shows on the day you woke up; under 20 minutes → not counted
 - [ ] L9 Week / Month: streak tiles, stacked "Time together, by kind" with legend in rows, focus columns with a dashed average, mood line (no area fill, dots at 1 and 5 not clipped), sleep, keys
 - [ ] L10 "📋 Show numbers" lists the same values as the charts; TalkBack reads each chart's description
@@ -125,3 +125,19 @@ Compare against `PixelBuddy-v2.2-diary-preview.png` (rendered from the same char
 - [ ] M4 While the report is showing, the widget says "Open Pixel Buddy 🐾", and the tile, screensaver and background service stay idle (no second crash)
 - [ ] M5 (regression, v2.2.2) The app opens past start-up on Android 17; `AndroidRegexTest` passes in CI (it fails if any `Regex("…")` has a brace Android's ICU engine rejects)
 - [ ] M6 (v2.2.3) CI runs `CorruptDataTest` (no parser throws on damaged saved data or PC messages) and `AndroidRegexTest`; see `docs/audit.md` for what was checked
+
+## N. The bunny and the landscape redesign (v2.3)
+Compare against `PixelBuddy-v2.3-preview.png` (bunny and layout drawn with the app's own drawing code).
+- [ ] N1 First launch: the naming card; after it, Home shows the rail on the left (Home, Focus, Meeting, PC, Diary, Settings at the bottom), the bunny's stage, and the side panel
+- [ ] N2 The bunny looks soft and 3D (no outlines), with glossy eyes; it blinks, double-blinks, twitches an ear, hops with squash-and-stretch when petted
+- [ ] N3 Ears follow the mood: perky when happy, relaxed when calm, one flopped when curious (raised brows), flat when "oops", drooping when sleepy or lonely
+- [ ] N4 Settings › Your bunny › Coat: Snow and Honey free, Lop at Lv 3 (ears hang down), Mocha at Lv 5, Cloud at Lv 7
+- [ ] N5 Each outfit draws in place without covering the eyes: bow, star clip, sprout, flower crown, beanie (ears come through), strawberry hat, scarf (paws in front of it), crown, wizard, Santa, party, witch
+- [ ] N6 Stage background and the glow behind the bunny change colour with the mood; the fur stays its coat colour
+- [ ] N7 Rail: the current destination is highlighted; Focus / Meeting / PC also switch the bunny's mode; Back returns to Home; PC remembers the last tab (Shortcuts, Slides, Stats)
+- [ ] N8 Home side panel: Today together (time, focus, pets) with "Diary →", Your PC (app, CPU, now playing, media keys), Clock (Desk clock / Bedside full screen)
+- [ ] N9 Settings is list-detail: tapping a section on the left shows it on the right; nothing needs a long scroll
+- [ ] N10 Pairing shows two columns (QR + Wi-Fi on the left, typing it in + your PCs on the right); "Later" lets you use the app without a PC
+- [ ] N11 Diary: Day page in two columns (entry, mood, note, tiles | charts); Week/Month in two columns
+- [ ] N12 Every button and toggle is easy to hit (at least 48 dp); whole settings rows toggle their switch; TalkBack reads the meters and the bunny ("Mochi, feeling chill. Tap to pet.")
+- [ ] N13 A phone with a camera cut-out in landscape: nothing is hidden under it

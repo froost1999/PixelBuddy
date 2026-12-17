@@ -101,10 +101,14 @@ class CuteTest {
     }
 
     @Test
-    fun frogHasNoNoseAndTintsStayPastel() {
+    fun everyCoatIsABunnyAndStaysPastel() {
         val pack = Skins.parse(TestFiles.asset("skins.json")).first!!
-        assertNull(pack.species.first { it.id == "frog" }.nose)
-        assertTrue(pack.species.first { it.id == "cat" }.nose != null)
+        assertTrue(pack.species.size >= 3)
+        for (sp in pack.species) {
+            assertTrue("${sp.id} has bunny ears", sp.ears in setOf("bunny", "lop"))
+            assertTrue("${sp.id} has a nose", sp.nose != null)
+        }
+        assertTrue("a coat is free from the start", pack.species.any { it.unlock <= 1 })
         for (sp in pack.species.filter { it.tint != null }) {
             for (mood in brain.moods.values) {
                 val c = Skins.bodyColor(mood.color, sp)

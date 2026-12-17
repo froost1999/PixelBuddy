@@ -40,9 +40,9 @@ import androidx.compose.ui.unit.sp
 import com.king.buddy.Graph
 import com.king.buddy.core.focus.Focus
 import com.king.buddy.core.focus.FocusPhase
-import com.king.buddy.core.game.HeartGame
 import kotlinx.coroutines.delay
 
+/** The focus timer: a big ring with the time left, and start / pause / skip. */
 @Composable
 fun FocusPanel(graph: Graph) {
     val state by graph.engine.focus.collectAsState()
@@ -93,70 +93,5 @@ fun FocusPanel(graph: Graph) {
         Text("Today: ${"🍅".repeat(state.doneToday.coerceAtMost(12))}${if (state.doneToday == 0) "none yet" else ""}",
             fontSize = 13.sp, color = Ink)
         Hint("The buddy stays quiet while you focus, and gives you a look if a distraction app is in front on your PC.")
-    }
-}
-
-private fun heart(cx: Float, cy: Float, s: Float) = Path().apply {
-    moveTo(cx, cy + s * 0.9f)
-    cubicTo(cx - s * 1.6f, cy - s * 0.2f, cx - s * 0.9f, cy - s * 1.2f, cx, cy - s * 0.4f)
-    cubicTo(cx + s * 0.9f, cy - s * 1.2f, cx + s * 1.6f, cy - s * 0.2f, cx, cy + s * 0.9f)
-    close()
-}
-
-@Composable
-fun GamePanel(graph: Graph) {
-    val game = remember { HeartGame() }
-    var frame by remember { mutableIntStateOf(0) } // bumps every frame so the canvas redraws
-    var best by remember { mutableIntStateOf(0) }
-    var running by remember { mutableIntStateOf(0) } // a new value starts a new round
-
-    LaunchedEffect(running) {
-        if (running == 0) return@LaunchedEffect
-        game.start()
-        var last = 0L
-        while (game.running) {
-            withFrameNanos { t ->
-                val dt = if (last == 0L) 0f else (t - last) / 1e9f
-                last = t
-                game.update(dt)
-                frame++
-            }
-        }
-        best = maxOf(best, game.score)
-        graph.engine.gameOver(game.score)
-        frame++
-    }
-
-    @Suppress("UNUSED_VARIABLE") val tick = frame // read here so score/time text recompose too
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("💕 ${game.score}", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink)
-            Text("⏱ ${game.timeLeft.toInt()}s", fontSize = 18.sp, color = Ink)
-            Text("Best $best", fontSize = 14.sp, color = Ink)
-        }
-        Box(
-            Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.7f))
-                .pointerInput(Unit) {
-                    detectTapGestures { p ->
-                        if (game.tap(p.x, p.y, size.width.toFloat(), size.height.toFloat()) > 0) {
-                            graph.sound.boop()
-                            frame++
-                        }
-                    }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Canvas(Modifier.fillMaxWidth().height(300.dp)) {
-                @Suppress("UNUSED_VARIABLE") val f = frame
-                for (h in game.hearts) {
-                    val c = if (h.golden) Color(0xFFFFC94A) else Color(0xFFFF5C8A)
-                    drawPath(heart(h.x * size.width, h.y * size.height, h.size * size.width), c)
-                }
-            }
-            if (!game.running) {
-                Button(onClick = { running++ }) { Text(if (game.over) "Play again (${game.score})" else "▶ Catch the hearts!") }
-            }
-        }
-        Hint("Tap the hearts before they fall. Golden ones are worth 3. Points become XP for your buddy.")
     }
 }

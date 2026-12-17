@@ -27,7 +27,7 @@ import com.king.buddy.core.settings.Names
 
 /**
  * Naming card. [first] = the one-time "Hi! I'm new here" version shown on first launch;
- * otherwise it's the rename card (tap the name badge, or long-press the buddy).
+ * otherwise it's the rename card (renaming lives in Settings › Your bunny).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

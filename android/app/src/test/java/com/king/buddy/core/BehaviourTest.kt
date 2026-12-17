@@ -7,7 +7,6 @@ import com.king.buddy.core.focus.FocusConfig
 import com.king.buddy.core.focus.FocusEvent
 import com.king.buddy.core.focus.FocusPhase
 import com.king.buddy.core.focus.FocusState
-import com.king.buddy.core.game.HeartGame
 import com.king.buddy.core.geometry.BuddyGeometry
 import com.king.buddy.core.geometry.PetZone
 import com.king.buddy.core.idle.IdleAnim
@@ -113,22 +112,6 @@ class BehaviourTest {
         assertEquals(0L, WellnessState().let { Wellness.tick(it, cfg, 5, true) }.first.eyesSec)
     }
 
-    // ------------------------------------------------------------ game
-    @Test
-    fun catchTheHearts() {
-        val g = HeartGame(Random(7), durationSec = 5f)
-        g.start()
-        repeat(40) { g.update(0.05f) }
-        val h = g.hearts.first()
-        assertEquals(0, g.tap(5f, 5f, 400f, 800f))
-        val pts = g.tap(h.x * 400f, h.y * 800f, 400f, 800f)
-        assertTrue(pts >= 1)
-        assertEquals(pts, g.score)
-        repeat(200) { g.update(0.05f) }
-        assertTrue(g.over)
-        assertEquals(0, g.tap(1f, 1f, 400f, 800f))
-        assertTrue(g.missed > 0)
-    }
 
     // ------------------------------------------------------------ idle
     @Test

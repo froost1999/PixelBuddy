@@ -1,6 +1,6 @@
-# Pixel Buddy 🐾 v2.2
+# Pixel Buddy 🐰 v2.3
 
-A cute animated buddy on your Pixel that reacts to what you're doing on your PC, keeps
+A cute 3D-style bunny on your phone that reacts to what you're doing on your PC, keeps
 you company on your desk or bedside, and doubles as a macro pad, meeting panel and
 presentation remote.
 
@@ -58,19 +58,29 @@ pythonw companion.py --tray    # tray icon, no console
 |---|---|
 | Future-proofing | Mood rules as editable JSON (in-app editor, import/export), event protocol with version + capabilities, mDNS discovery, QR pairing, `wss://` with a pinned certificate, tray app with start-with-Windows, multiple PCs, skins as data files |
 | Moods & reactions | Needs & stats (energy, hunger, happiness, XP/levels) that drift even when the app is closed; time of day, weather (rain = umbrella), seasonal outfits (Santa hat in December); typing speed, downloads, PC battery, CPU/GPU heat, build pass/fail via IDE hook; eyes follow your PC mouse; real beat-sync; phone battery/charging, dark room, shake, face-down, tilt; Discord/WhatsApp pings; 20-20-20, hydration, posture and "meeting in 5 min" |
-| Modes | Focus/Pomodoro (side-eye on distractions), Desk dock clock (drift + dimming), Bedside (sleep sounds + sunrise alarm), Meeting (mute, camera, phone DND), Gaming HUD, per-app Macro pad, Presentation remote (volume keys work as clicker), Play (catch the hearts) |
-| Pixel extras | Two-pane landscape/foldable layout (window size classes), auto desk mode when charging in landscape, screensaver (DreamService), home-screen widget, Quick Settings tile, foreground service to stay connected |
-| Extra cute | Species and outfits unlocked by level, idle behaviours (yawn, stretch, tail-chase, dozing off mid-sentence), pet zones (head, ears, cheeks, belly), boops and a purr vibration, name + personality |
+| Modes | Focus/Pomodoro (side-eye on distractions), Desk dock clock (drift + dimming), Bedside (sleep sounds + sunrise alarm), Meeting (mute, camera, phone DND), PC stats, per-app shortcut pad, Presentation remote (volume keys work as clicker) |
+| Phone extras | Landscape-only layout with a navigation rail, desk clock when charging, screensaver (DreamService), home-screen widget, Quick Settings tile, foreground service to stay connected |
+| Extra cute | Bunny coats and outfits unlocked by level, idle behaviours (yawn, stretch, wiggle, dozing off mid-sentence), pet zones (head, ears, cheeks, tummy), boops and a purr vibration, name + personality |
 | Smart mode | Opt-in screen comments from a vision model, with banking/password windows skipped |
 
-## Naming and the cute stuff (v2.1)
-- **Name**: tap the "🐾 Name ✏️" badge above the speech bubble, or long-press the buddy.
-  There's a 🎲 for random cute names and a few suggestions; emoji and any script work
-  (up to 16 characters). On first launch it asks you once.
-- **Look**: redesigned around "baby schema" cuteness: one round mochi body, big glossy eyes
-  set low and wide, a tiny ω mouth, blush, soft outlines, stubby paws with toe beans.
-  Paws wave, cheer, cover the eyes or hold things; it hops with squash-and-stretch,
-  double-blinks, twitches its ears, bleps.
+## The bunny and the landscape redesign (v2.3)
+- **Look**: a fluffy bunny with a soft 3D style made only of lighting (no outlines): one
+  key light from the top left, warm shadows, a glow of reflected light around the edges,
+  soft contact shadows, glossy eyes with two catchlights, a jellybean nose and little
+  teeth when it grins. Five coats (Snow, Honey, Lop, Mocha, Cloud), unlocked by level.
+- **Ears show the mood**: perky when happy, relaxed when calm, one flopped when curious,
+  flat when scared, drooping when sad or sleepy. Lop buns' ears hang down.
+- **Outfits** redrawn with shading: satin bow, star clip, little sprout, flower crown, cosy
+  beanie, strawberry hat, knit scarf, tiny crown, wizard hat, plus seasonal Santa, party
+  and witch hats.
+- **Layout**: always landscape. A navigation rail on the left (Home, Focus, Meeting, PC,
+  Diary, Settings). Home puts the bunny on a stage that glows in the mood's colour, with its
+  name, the connection, what it's saying and its needs beside it, and a side panel with
+  today's summary, your PC and the clock modes. Settings is list-detail; pairing and the
+  diary use two columns. Touch targets are at least 48 dp.
+- **Name**: set it on first launch, change it any time in Settings › Your bunny (🎲 for a
+  random cute name). There's no long-press rename any more.
+- The Play mini-game is gone.
 - **Voice**: an Animal-Crossing-style babble says its lines (Settings > Chirpy voice).
   Pitch follows personality (shy = squeakier, sleepy = slower) and mood.
 
@@ -114,9 +124,10 @@ the app (Settings > Mood rules). It has:
 
 ## Skins
 Import a JSON file in Settings > Mood rules & skins > Import file. Same format as
-`assets/buddy/skins.json`: `species` (ears cat/bunny/round/frog/fox/none, tail
-cat/puff/fox/none, colours, unlock level) and `outfits` (bow, beanie, flower, scarf, crown,
-wizard, santa, party, witch; optional `season`).
+`assets/buddy/skins.json`: `species` are bunny coats (ears `bunny` or `lop`, tail `puff`
+or `none`, a `tint` fur colour, inner-ear and nose colours, unlock level) and `outfits`
+(bow, clip, sprout, flower, beanie, strawberry, scarf, crown, wizard, santa, party, witch;
+optional `season`).
 
 ## IDE / build hook
 ```
@@ -157,7 +168,7 @@ from the comment.
 ## Tests
 ```
 cd companion && python -m pytest          # 114 tests, incl. a server boot test with a fake socket
-cd android && ./gradlew test              # 79 Kotlin unit tests (rules, protocol, pins, needs, diary, Android-safe regexes, corrupt data…)
+cd android && ./gradlew test              # 78 Kotlin unit tests (rules, protocol, pins, needs, diary, Android-safe regexes, corrupt data…)
 ```
 Both suites read `protocol/fixtures/`, so the PC and phone can't drift apart silently.
 The on-device test plan is `docs/verification-checklist.md`.

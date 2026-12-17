@@ -60,7 +60,6 @@ class BuddyStateTest {
         val p2 = NeedsMath.pet(p1, 10_500) // too soon for more xp
         val p3 = NeedsMath.pet(p2, 12_000)
         assertEquals(listOf(1, 1, 2), listOf(p1.xp, p2.xp, p3.xp))
-        assertEquals(60, NeedsMath.played(Needs(), 500).xp)
         assertEquals(20, NeedsMath.focusDone(Needs()).xp)
     }
 
@@ -94,38 +93,40 @@ class BuddyStateTest {
 
     @Test
     fun lockedThingsAreNotWorn() {
-        assertNull(Skins.outfitFor(pack, "crown", 5, 6, 1))
-        assertEquals("crown", Skins.outfitFor(pack, "crown", 6, 6, 1)?.id)
-        assertEquals("cat", Skins.speciesFor(pack, "fox", 9).id)
-        assertEquals("fox", Skins.speciesFor(pack, "fox", 10).id)
-        assertEquals("cat", Skins.speciesFor(pack, "dragon", 99).id)
+        assertNull(Skins.outfitFor(pack, "crown", 8, 6, 1))
+        assertEquals("crown", Skins.outfitFor(pack, "crown", 9, 6, 1)?.id)
+        assertEquals("snow", Skins.speciesFor(pack, "mocha", 4).id)
+        assertEquals("mocha", Skins.speciesFor(pack, "mocha", 5).id)
+        assertEquals("snow", Skins.speciesFor(pack, "dragon", 99).id)
+        assertEquals("snow", Skins.speciesFor(pack, "cat", 99).id) // the old cat from v2.2 becomes the snow bunny
     }
 
     @Test
     fun levelUpListsUnlocks() {
-        assertEquals(listOf("Bun", "Beanie"), Skins.newlyUnlocked(pack, 2, 3))
+        assertEquals(listOf("Lop bun", "Little sprout"), Skins.newlyUnlocked(pack, 2, 3))
         assertEquals(emptyList<String>(), Skins.newlyUnlocked(pack, 3, 3))
     }
 
     @Test
-    fun speciesTintPullsTheMoodColour() {
-        val cat = pack.species.first { it.id == "cat" }
-        val frog = pack.species.first { it.id == "frog" }
-        assertEquals(0xFFFFC8DDL, Skins.bodyColor(0xFFFFC8DDL, cat)) // no tint
-        val mixed = Skins.bodyColor(0xFFFFC8DDL, frog)
-        val g = (mixed shr 8) and 0xFF
-        assertTrue(g > 0xC8) // greener than the pink it started from
-        assertEquals(0xFFL, mixed shr 24)
+    fun furKeepsItsCoatColourWithAHintOfMood() {
+        val snow = pack.species.first { it.id == "snow" }
+        val mocha = pack.species.first { it.id == "mocha" }
+        val angry = 0xFFE63946L
+        val s = Skins.bodyColor(angry, snow)
+        listOf((s shr 16) and 0xFF, (s shr 8) and 0xFF, s and 0xFF).forEach { assertTrue("snow stays light", it >= 0xD8) }
+        val m = Skins.bodyColor(0xFF7FB3FFL, mocha) // a blue mood doesn't turn the mocha bunny blue
+        assertTrue(((m shr 16) and 0xFF) > (m and 0xFF))
+        assertEquals(0xFFL, m shr 24)
     }
 
     @Test
     fun skinFilesMergeAndValidate() {
-        val (extra, warnings) = Skins.parse("""{"species":[{"id":"cat","name":"Night cat","ears":"cat","tail":"cat"},
+        val (extra, warnings) = Skins.parse("""{"species":[{"id":"snow","name":"Night bun","ears":"bunny","tail":"puff"},
             {"id":"axo","ears":"gills","tail":"none"}],"outfits":[{"id":"cape","type":"cape"}]}""")
         assertEquals(2, warnings.size)
         val merged = pack.merge(extra!!)
-        assertEquals("Night cat", merged.species.first { it.id == "cat" }.name)
-        assertEquals("cat", merged.species.first { it.id == "axo" }.ears)
+        assertEquals("Night bun", merged.species.first { it.id == "snow" }.name)
+        assertEquals("bunny", merged.species.first { it.id == "axo" }.ears) // unknown ears fall back to bunny ears
         assertEquals(pack.outfits.size, merged.outfits.size)
     }
 

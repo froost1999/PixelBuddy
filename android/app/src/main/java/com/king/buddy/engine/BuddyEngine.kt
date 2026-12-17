@@ -433,14 +433,6 @@ class BuddyEngine(private val g: Graph) {
         checkLevel()
     }
 
-    fun gameOver(score: Int) {
-        g.needs.update { NeedsMath.played(it, score) }
-        react(Triggers.GAME_OVER, mapOf("score" to score.toString()))
-        log { it.copy(games = it.games + 1, bestGame = maxOf(it.bestGame, score)) }
-        if (g.settings.value.sounds) g.sound.chime()
-        checkLevel()
-    }
-
     fun alarm() = react(Triggers.ALARM)
 
     fun wokeUp() {

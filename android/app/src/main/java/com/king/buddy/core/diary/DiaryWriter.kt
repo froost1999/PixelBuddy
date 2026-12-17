@@ -59,8 +59,7 @@ object DiaryWriter {
         if (b != null) {
             val care = mutableListOf<String>()
             if (b.pets > 0) care += "petted me ${times(b.pets)} 💕"
-            if (b.feeds > 0) care += "fed me ${times(b.feeds)} 🍙"
-            if (b.games > 0) care += "played catch-the-hearts with me (best: ${b.bestGame})"
+            if (b.feeds > 0) care += "fed me ${times(b.feeds)} 🥕"
             if (care.isNotEmpty()) parts += "You ${care.joinToString(", ")}."
             if (b.sleepSec >= 3 * 3600) parts += "We slept ${duration(b.sleepSec)} 😴."
         }

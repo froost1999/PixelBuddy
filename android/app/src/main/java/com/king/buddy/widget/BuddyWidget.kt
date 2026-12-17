@@ -67,7 +67,7 @@ class BuddyWidget : GlanceAppWidget() {
             Text(ui.frame.line, maxLines = 2, style = TextStyle(fontSize = 13.sp, color = ColorProvider(Ink)))
             Spacer(GlanceModifier.height(6.dp))
             Stat("⚡", ui.needs.energy)
-            Stat("🍙", 100f - ui.needs.hunger)
+            Stat("🥕", 100f - ui.needs.hunger)
             Stat("💖", ui.needs.happiness)
         }
     }

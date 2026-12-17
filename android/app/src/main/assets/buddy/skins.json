@@ -1,143 +1,24 @@
 {
-  "version": 1,
+  "version": 2,
   "species": [
-    {
-      "id": "cat",
-      "name": "Mochi cat",
-      "unlock": 1,
-      "ears": "cat",
-      "tail": "cat",
-      "inner": "#FF9EB5",
-      "nose": "#FF8FAB",
-      "whiskers": true
-    },
-    {
-      "id": "bunny",
-      "name": "Bun",
-      "unlock": 3,
-      "ears": "bunny",
-      "tail": "puff",
-      "inner": "#FFB3C6",
-      "nose": "#FF8FAB",
-      "tint": "#FFFFFF",
-      "tintAmount": 0.25
-    },
-    {
-      "id": "bear",
-      "name": "Teddy",
-      "unlock": 5,
-      "ears": "round",
-      "tail": "puff",
-      "inner": "#C99B7B",
-      "nose": "#5A4636",
-      "tint": "#D9A77F",
-      "tintAmount": 0.5
-    },
-    {
-      "id": "frog",
-      "name": "Ribbit",
-      "unlock": 7,
-      "ears": "frog",
-      "tail": "none",
-      "inner": "#7CC77C",
-      "tint": "#9BE29B",
-      "tintAmount": 0.7
-    },
-    {
-      "id": "fox",
-      "name": "Kit",
-      "unlock": 10,
-      "ears": "fox",
-      "tail": "fox",
-      "inner": "#FFF4E6",
-      "nose": "#3B2F40",
-      "tint": "#FF9F5A",
-      "tintAmount": 0.45,
-      "whiskers": true
-    }
+    {"id": "snow", "name": "Snow bun", "unlock": 1, "ears": "bunny", "tail": "puff", "inner": "#FFB7C9", "nose": "#FF8FAB", "tint": "#FFF4EF", "tintAmount": 0.9},
+    {"id": "honey", "name": "Honey bun", "unlock": 1, "ears": "bunny", "tail": "puff", "inner": "#FFB3C1", "nose": "#FF8FAB", "tint": "#F5D2A8", "tintAmount": 0.9},
+    {"id": "lop", "name": "Lop bun", "unlock": 3, "ears": "lop", "tail": "puff", "inner": "#FFB7C9", "nose": "#FF8FAB", "tint": "#FBE1D2", "tintAmount": 0.9},
+    {"id": "mocha", "name": "Mocha bun", "unlock": 5, "ears": "bunny", "tail": "puff", "inner": "#F7AFC0", "nose": "#FF8FAB", "tint": "#C39A7C", "tintAmount": 0.92},
+    {"id": "cloud", "name": "Cloud bun", "unlock": 7, "ears": "bunny", "tail": "puff", "inner": "#FFB9D0", "nose": "#FF8FAB", "tint": "#CFCBE3", "tintAmount": 0.9}
   ],
   "outfits": [
-    {
-      "id": "bow",
-      "name": "Bow",
-      "unlock": 2,
-      "type": "bow",
-      "color": "#FF5C8A"
-    },
-    {
-      "id": "beanie",
-      "name": "Beanie",
-      "unlock": 3,
-      "type": "beanie",
-      "color": "#7FB3FF"
-    },
-    {
-      "id": "flower",
-      "name": "Flower",
-      "unlock": 4,
-      "type": "flower",
-      "color": "#FFD166"
-    },
-    {
-      "id": "scarf",
-      "name": "Scarf",
-      "unlock": 5,
-      "type": "scarf",
-      "color": "#E76F51"
-    },
-    {
-      "id": "crown",
-      "name": "Crown",
-      "unlock": 6,
-      "type": "crown",
-      "color": "#FFC94A"
-    },
-    {
-      "id": "wizard",
-      "name": "Wizard hat",
-      "unlock": 8,
-      "type": "wizard",
-      "color": "#7A5CFF"
-    },
-    {
-      "id": "santa",
-      "name": "Santa hat",
-      "unlock": 1,
-      "type": "santa",
-      "color": "#E63946",
-      "season": {
-        "months": [
-          12
-        ]
-      }
-    },
-    {
-      "id": "party",
-      "name": "Party hat",
-      "unlock": 1,
-      "type": "party",
-      "color": "#4CC9F0",
-      "season": {
-        "months": [
-          1
-        ],
-        "fromDay": 1,
-        "toDay": 3
-      }
-    },
-    {
-      "id": "witch",
-      "name": "Witch hat",
-      "unlock": 1,
-      "type": "witch",
-      "color": "#FF8C42",
-      "season": {
-        "months": [
-          10
-        ],
-        "fromDay": 24,
-        "toDay": 31
-      }
-    }
+    {"id": "bow", "name": "Satin bow", "unlock": 1, "type": "bow", "color": "#FF6F9C"},
+    {"id": "clip", "name": "Star clip", "unlock": 2, "type": "clip", "color": "#FFD166"},
+    {"id": "sprout", "name": "Little sprout", "unlock": 3, "type": "sprout", "color": "#7BD389"},
+    {"id": "flower", "name": "Flower crown", "unlock": 4, "type": "flower", "color": "#FF9EC4"},
+    {"id": "beanie", "name": "Cosy beanie", "unlock": 5, "type": "beanie", "color": "#8EC5FF"},
+    {"id": "strawberry", "name": "Strawberry hat", "unlock": 6, "type": "strawberry", "color": "#FF5A6E"},
+    {"id": "scarf", "name": "Knit scarf", "unlock": 7, "type": "scarf", "color": "#FFB347"},
+    {"id": "crown", "name": "Tiny crown", "unlock": 9, "type": "crown", "color": "#FFD166"},
+    {"id": "wizard", "name": "Wizard hat", "unlock": 11, "type": "wizard", "color": "#7A5CFF"},
+    {"id": "santa", "name": "Santa hat", "unlock": 1, "type": "santa", "color": "#E63946", "season": {"months": [12]}},
+    {"id": "party", "name": "Party hat", "unlock": 1, "type": "party", "color": "#4CC9F0", "season": {"months": [1], "fromDay": 1, "toDay": 3}},
+    {"id": "witch", "name": "Witch hat", "unlock": 1, "type": "witch", "color": "#FF8C42", "season": {"months": [10], "fromDay": 24, "toDay": 31}}
   ]
 }

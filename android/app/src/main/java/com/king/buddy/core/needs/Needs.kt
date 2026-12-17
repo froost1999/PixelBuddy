@@ -109,12 +109,6 @@ object NeedsMath {
     fun feed(n: Needs): Needs =
         n.copy(hunger = (n.hunger - 40f).coerceAtLeast(0f), happiness = (n.happiness + 5f).coerceAtMost(100f), xp = n.xp + 2)
 
-    fun played(n: Needs, score: Int): Needs = n.copy(
-        happiness = (n.happiness + score.coerceIn(0, 15)).coerceAtMost(100f),
-        energy = (n.energy - 3f).coerceAtLeast(0f),
-        xp = n.xp + score.coerceIn(0, 60),
-    )
-
     fun focusDone(n: Needs): Needs =
         n.copy(xp = n.xp + 20, happiness = (n.happiness + 5f).coerceAtMost(100f), energy = (n.energy - 5f).coerceAtLeast(0f))
 

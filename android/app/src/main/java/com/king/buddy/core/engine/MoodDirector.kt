@@ -36,7 +36,7 @@ object Triggers {
     const val DOWNLOAD = "download"; const val CALENDAR = "calendar"; const val MISSED_YOU = "missed_you"
     const val LEVEL_UP = "level_up"; const val UNLOCK = "unlock"; const val SMART = "smart"
     const val MORNING = "morning"; const val FED = "fed"; const val PLUGGED = "plugged"
-    const val FOCUS_DONE = "focus_done"; const val BREAK_DONE = "break_done"; const val GAME_OVER = "game_over"
+    const val FOCUS_DONE = "focus_done"; const val BREAK_DONE = "break_done"
     const val ALARM = "alarm"; const val HELLO = "hello"; const val RENAMED = "renamed"
     const val RECAP = "recap"
 
@@ -45,7 +45,7 @@ object Triggers {
         PET, "pet_head", "pet_ears", "pet_belly", "pet_cheek", SHAKE, NOTIFICATION,
         "build_pass", "build_fail", "test_pass", "test_fail", "task_done", "ping", DOWNLOAD,
         "eyes", "water", "posture", CALENDAR, MISSED_YOU, LEVEL_UP, UNLOCK, SMART, MORNING, FED, PLUGGED,
-        FOCUS_DONE, BREAK_DONE, GAME_OVER, ALARM, HELLO, RENAMED, RECAP,
+        FOCUS_DONE, BREAK_DONE, ALARM, HELLO, RENAMED, RECAP,
     )
 
     fun forHook(h: Incoming.Hook): String = when {

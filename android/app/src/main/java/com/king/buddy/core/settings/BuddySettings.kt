@@ -15,7 +15,6 @@ enum class Mode(val id: String, val label: String, val emoji: String, val fullSc
     MACROS("macros", "Macros", "⌨️"),
     SLIDES("slides", "Slides", "🖥️"),
     HUD("hud", "HUD", "🌡️"),
-    GAME("game", "Play", "💕"),
     DESK("desk", "Desk", "🕰️", fullScreen = true),
     BEDSIDE("bedside", "Bedside", "🌙", fullScreen = true);
 
@@ -30,7 +29,7 @@ data class BuddySettings(
     val named: Boolean = false,      // false until you pick a name (shows the naming card once)
     val babble: Boolean = true,      // Animal-Crossing-style chirpy voice
     val personality: String = "cheerful",
-    val species: String = "cat",
+    val species: String = "snow",
     val outfit: String = "auto",
     val eyesFollowCursor: Boolean = true,
     val tiltEyes: Boolean = true,

@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -81,7 +83,7 @@ private fun vsWeek(delta: Float?, isToday: Boolean, fmt: (Float) -> String): Str
 
 /** Diary: Day (a page per day, written by the buddy), Week and Month (trends). */
 @Composable
-fun DiaryScreen(graph: Graph, onBack: () -> Unit) {
+fun DiaryScreen(graph: Graph) {
     val ctx = LocalContext.current
     val version by graph.diary.version.collectAsState()
     val settings by graph.settings.state.collectAsState()
@@ -102,34 +104,27 @@ fun DiaryScreen(graph: Graph, onBack: () -> Unit) {
         Toast.makeText(ctx, if (ok) "Diary exported 📔" else "Couldn't save the file", Toast.LENGTH_LONG).show()
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(Cream)
-            .systemBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("←", fontSize = 20.sp) }
-            Text("📔 ${settings.name}'s diary", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
-            TextButton(onClick = { export.launch("pixelbuddy-diary-$today.csv") }) { Text("⬇️ CSV") }
+    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // one compact header row: title, the Day / Week / Month switch, and export
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("📔 ${settings.name}'s diary", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f),
+                maxLines = 1)
+            ChipRow(listOf("day" to "Day", "week" to "Week", "month" to "Month"), range) { range = it }
+            TextButton(onClick = { export.launch("pixelbuddy-diary-$today.csv") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("⬇️ CSV") }
         }
-        ChipRow(listOf("day" to "Day", "week" to "Week", "month" to "Month"), range) { range = it }
         if (days.values.none { it.hasAnything }) {
             Card(Modifier.fillMaxWidth()) {
                 Text("Our diary is empty for now 📝", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink)
                 Hint("Spend some time together and ${settings.name} writes down what we did: PC time, apps, focus, music, pets… Rate your day below to start your mood trend.")
             }
         }
-        when (range) {
-            "week" -> RangePage(days, today, 7, brain, settings)
-            "month" -> RangePage(days, today, 30, brain, settings)
-            else -> DayPage(graph, days, day, today, brain, settings, ui) { dayText = it.toString() }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (range) {
+                "week" -> RangePage(days, today, 7, brain, settings)
+                "month" -> RangePage(days, today, 30, brain, settings)
+                else -> DayPage(graph, days, day, today, brain, settings, ui) { dayText = it.toString() }
+            }
         }
-        Hint("The diary stays on this phone (and on your PC, for the PC's side). Older pages are kept until you clear the app's data.")
-        Spacer(Modifier.size(8.dp))
     }
 }
 
@@ -152,6 +147,8 @@ private fun DayPage(
     val isToday = date == today
     val groups = brain.groups
 
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = { onDate(date.minusDays(1)) }) { Text("◀", fontSize = 18.sp) }
         Text(
@@ -215,6 +212,8 @@ private fun DayPage(
             Triple("🎵 Songs", a.songs.toString(), vsWeek(delta(DiaryStats::songs), isToday) { it.roundToInt().toString() }),
         ),
     )
+    }
+    Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
     if (a.activeSec >= 60) {
         val hourly = DiaryStats.hourly(a).map { it / 60f }
@@ -275,6 +274,9 @@ private fun DayPage(
         if (view.fromPc) "PC numbers come from your PC's own all-day diary 💻"
         else "PC numbers are what I saw while we were connected. With PC companion 2.2 the PC keeps an all-day diary too."
     )
+    Hint("The diary stays on this phone (and on your PC, for the PC's side). Older pages are kept until you clear the app's data.")
+    }
+    }
 }
 
 private fun littleThings(view: DayView, b: BuddyLog): List<String> {
@@ -283,8 +285,7 @@ private fun littleThings(view: DayView, b: BuddyLog): List<String> {
     return buildList {
         val play = listOfNotNull(
             b.pets.takeIf { it > 0 }?.let { "🫶 petted ${times(it)}" },
-            b.feeds.takeIf { it > 0 }?.let { "🍪 fed ${times(it)}" },
-            b.games.takeIf { it > 0 }?.let { "🎮 ${it} game${if (it > 1) "s" else ""} (best ${b.bestGame})" },
+            b.feeds.takeIf { it > 0 }?.let { "🥕 fed ${times(it)}" },
         )
         if (play.isNotEmpty()) add(play.joinToString(" · "))
         if (b.focusSec > 0) add("🍅 ${minutes(b.focusSec)} of focus")
@@ -326,6 +327,8 @@ private fun RangePage(days: Map<String, DayView>, today: LocalDate, n: Int, brai
     val sleep = DiaryStats.series(days, dates, DiaryStats::sleepH)
     val keys = DiaryStats.series(days, dates, DiaryStats::keys)
 
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     TileGrid(
         listOf(
             Triple("🔥 Days in a row together", "${DiaryStats.streak(days, today) { it.activity.activeSec >= 30 * 60 }}", "30+ min at the PC"),
@@ -360,6 +363,8 @@ private fun RangePage(days: Map<String, DayView>, today: LocalDate, n: Int, brai
     SeriesCard("🍅 Focus sessions", focus.map { it ?: 0f }, xLabels, ::label, n, ::num, wholeSteps = true,
         empty = "No focus sessions yet. Try 🍅 Focus mode on the main screen.", value = ::sessions)
 
+    }
+    Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     if (mood.any { it != null }) {
         var sel by remember(n) { mutableStateOf<Int?>(null) }
         val readout = sel?.let { i -> mood[i]?.let { "${label(i)} · ${face(it)} ${it.roundToInt()} of 5" } ?: "${label(i)} · not rated" } ?: "Tap a day for details"
@@ -385,7 +390,7 @@ private fun RangePage(days: Map<String, DayView>, today: LocalDate, n: Int, brai
         "${DiaryStats.compact(it.roundToInt())} keys"
     }
 
-    TextButton(onClick = { showTable = !showTable }) { Text(if (showTable) "Hide numbers" else "📋 Show numbers") }
+    TextButton(onClick = { showTable = !showTable }, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (showTable) "Hide numbers" else "📋 Show numbers") }
     if (showTable) {
         Card(Modifier.fillMaxWidth()) {
             NumbersTable(
@@ -402,6 +407,8 @@ private fun RangePage(days: Map<String, DayView>, today: LocalDate, n: Int, brai
                 },
             )
         }
+    }
+    }
     }
 }
 

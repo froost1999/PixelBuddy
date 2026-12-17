@@ -11,7 +11,7 @@ import com.king.buddy.core.str
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-/** Looks are data too: species pick ear/tail shapes and colours, outfits pick a hat shape. */
+/** Looks are data too: each bunny coat picks its fur colour and ear style, outfits pick a hat shape. */
 data class Species(
     val id: String,
     val name: String,
@@ -25,7 +25,7 @@ data class Species(
     val whiskers: Boolean,
 ) {
     companion object {
-        val CAT = Species("cat", "Mochi cat", 1, "cat", "cat", 0xFFFF9EB5L, 0xFFFF8FABL, null, 0f, true)
+        val BUNNY = Species("snow", "Snow bun", 1, "bunny", "puff", 0xFFFFB7C9L, 0xFFFF8FABL, 0xFFFFF4EFL, 0.9f, false)
     }
 }
 
@@ -49,14 +49,14 @@ data class SkinPack(val species: List<Species>, val outfits: List<Outfit>) {
     }
 
     companion object {
-        val EMPTY = SkinPack(listOf(Species.CAT), emptyList())
+        val EMPTY = SkinPack(listOf(Species.BUNNY), emptyList())
     }
 }
 
 object Skins {
-    val EARS = setOf("cat", "bunny", "round", "frog", "fox", "none")
-    val TAILS = setOf("cat", "puff", "fox", "none")
-    val OUTFITS = setOf("bow", "beanie", "flower", "scarf", "crown", "wizard", "santa", "party", "witch")
+    val EARS = setOf("bunny", "lop")
+    val TAILS = setOf("puff", "none")
+    val OUTFITS = setOf("bow", "clip", "sprout", "flower", "beanie", "strawberry", "scarf", "crown", "wizard", "santa", "party", "witch")
     const val AUTO = "auto"
     const val NONE = "none"
 
@@ -66,8 +66,8 @@ object Skins {
         val species = root.arr("species")?.mapNotNull { el ->
             val o = el as? JsonObject ?: return@mapNotNull null
             val id = o.str("id") ?: return@mapNotNull null
-            val ears = o.str("ears")?.takeIf { it in EARS } ?: "cat".also { w += "species $id: unknown ears" }
-            val tail = o.str("tail")?.takeIf { it in TAILS } ?: "none".also { w += "species $id: unknown tail" }
+            val ears = o.str("ears")?.takeIf { it in EARS } ?: "bunny".also { w += "species $id: unknown ears, using bunny ears" }
+            val tail = o.str("tail")?.takeIf { it in TAILS } ?: "puff".also { w += "species $id: unknown tail" }
             Species(
                 id = id, name = o.str("name") ?: id, unlock = (o.int("unlock") ?: 1).coerceAtLeast(1),
                 ears = ears, tail = tail,
@@ -103,7 +103,7 @@ object Skins {
 
     fun speciesFor(pack: SkinPack, selected: String, level: Int): Species =
         pack.species.firstOrNull { it.id == selected && level >= it.unlock }
-            ?: pack.species.firstOrNull { it.unlock <= 1 } ?: Species.CAT
+            ?: pack.species.firstOrNull { it.unlock <= 1 } ?: Species.BUNNY
 
     fun available(o: Outfit, level: Int, month: Int, day: Int): Boolean =
         level >= o.unlock && (o.season == null || o.season.contains(month, day))
@@ -116,8 +116,9 @@ object Skins {
     }
 
     /**
-     * Body colour: the mood's colour, pulled toward the species' own colour (a frog stays
-     * greenish), then lifted a little toward white so mixed hues stay pastel, not muddy.
+     * Fur colour: the coat's own colour with a hint of the mood's colour mixed in (the mood
+     * mainly shows in the face, the ears and the glow behind), lifted toward white so
+     * mixed hues stay pastel, not muddy.
      */
     fun bodyColor(mood: Long, species: Species): Long {
         val tint = species.tint ?: return mood
