@@ -1,6 +1,8 @@
 package com.king.buddy.core
 
 import com.king.buddy.core.brain.BrainParser
+import com.king.buddy.core.care.Pantry
+import com.king.buddy.core.habits.HabitState
 import com.king.buddy.core.diary.Activity
 import com.king.buddy.core.diary.BuddyLog
 import com.king.buddy.core.diary.parseDiaryDays
@@ -93,6 +95,14 @@ class CorruptDataTest {
         val log = BuddyLog("2026-12-16", moods = mapOf("happy" to 50), pets = 2, myMood = 4, note = "hi", seen = day)
         check("diary page", log.toJson()) { BuddyLog.fromJson(it) }
         check("PC diary day", day.toJson().toString()) { t -> parseObject(t)?.let(Activity::fromJson) }
+        // v2.4 files
+        val rich = log.copy(focusTags = mapOf("📚 Study" to 1500), snacks = mapOf("hay" to 2), habits = mapOf("water" to 3), binkies = 1, flops = 1)
+        check("diary page v2.4", rich.toJson()) { BuddyLog.fromJson(it) }
+        check("pantry", Pantry("apple", "banana", true, 3, setOf("hay", "apple"), "2026-12-17", 2, mapOf("apple" to 4)).toJson()) { Pantry.fromJson(it) }
+        check("habits", HabitState("2026-12-17", mapOf("water" to 3), mapOf("water" to 5L), mapOf("walk" to 9L)).toJson()) { HabitState.fromJson(it) }
+        check("settings v2.4", BuddySettings(focusTags = listOf("🧠 GRE"), habitEvery = mapOf("water" to 45), roomHidden = setOf("rug")).toJson()) {
+            BuddySettings.fromJson(it).habitsConfig()
+        }
         report()
     }
 

@@ -2,6 +2,7 @@ package com.king.buddy.ui.draw
 
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -53,6 +54,8 @@ data class BuddyLook(
     val scale: Float = 1f,
     /** Soft glow of the mood's colour behind the bunny (its fur keeps its own colour). */
     val aura: Color? = null,
+    /** It has a bed (room item): a cushion appears under it when it naps or loafs. */
+    val cushion: Boolean = false,
 )
 
 /** Animation values for one frame, worked out by the composable (or the preview tool). */
@@ -65,6 +68,10 @@ data class BuddyAnim(
     val beat: Float = 0f,       // smoothed music level
     val earTwitch: Float = 0f,  // -1 left ear .. +1 right ear
     val nowMs: Long = 0L,
+    val x: Float = 0f,          // px from the middle: where it has hopped to
+    val hop: Float = 0f,        // 0..1 through the current hop (0 = on the ground)
+    val dir: Float = 0f,        // -1 hopping left .. +1 right
+    val listen: Float = 0f,     // -1..1: one ear swivels toward a sound
 )
 
 // ---------------------------------------------------------------------- palette
@@ -103,10 +110,17 @@ private fun DrawScope.softSpot(c: Offset, rx: Float, ry: Float, color: Color, al
 }
 
 // ---------------------------------------------------------------------- the bunny
+private fun bump(p: Float, edge: Float = 0.15f): Float = when { // 0 -> 1, hold, -> 0
+    p < edge -> smooth(p / edge)
+    p > 1f - edge -> smooth((1f - p) / edge)
+    else -> 1f
+}
+private fun smooth(x: Float): Float { val c = x.coerceIn(0f, 1f); return c * c * (3f - 2f * c) }
+
 fun DrawScope.drawBuddy(look: BuddyLook, a: BuddyAnim) {
     if (size.minDimension < 8f) return // nothing sensible to draw (and gradients need a radius)
     val m = look.mood
-    val g = BuddyGeometry.layout(size.width, size.height, look.scale)
+    val g = BuddyGeometry.layout(size.width, size.height, look.scale).shifted(a.x)
     val t = a.t
     if (g.bw < 8f) return
     val wave = sin(t * PI_F * m.speed)
@@ -137,69 +151,215 @@ fun DrawScope.drawBuddy(look: BuddyLook, a: BuddyAnim) {
             sy = 1f + b * wave; sx = 1f - b * 0.6f * wave
         }
     }
-
     var open = a.open
     var gaze = look.gaze + Offset(m.lookX, m.lookY)
     if (m.scan) gaze += Offset(sin(t * PI_F) * 0.9f, 0f)
     var eyes = m.eyes
     var mouth = m.mouth
     var paws = m.paws
+    var brows = m.brows
+    var blush = m.blush
+    var accessory = m.accessory
     var yawn = 0f
+    var earKind: String? = null
+    var feet = true
+    var tailWag = 0f
+    var flop = 0f                       // 0 sitting .. 1 lying on its side
+    val fx = m.fx.toMutableSet()
+    var puffAt: Offset? = null          // a little dust or sneeze puff
+    var puffP = 0f
+    var snack: String? = null
+    var bites = 0f
+    // the nose: rabbits twitch it all the time when awake, faster when curious, not at all when blissed out
+    var noseRate = 4.5f
+    var noseSteady = false
     when (idle) {
-        IdleAnim.STRETCH -> { val s = sin(ip * PI_F); sy = 1f + 0.14f * s; sx = 1f - 0.07f * s; eyes = "closed"; paws = "cheer" }
-        IdleAnim.TAIL -> rot = sin(ip * 2 * PI_F) * 10f // a happy little wiggle (bunnies don't chase tails)
+        IdleAnim.STRETCH -> { val s = sin(ip * PI_F); sy *= 1f + 0.14f * s; sx *= 1f - 0.07f * s; eyes = "closed"; paws = "cheer"; earKind = "tall" }
+        IdleAnim.WIGGLE -> { rot = sin(ip * 4 * PI_F) * 6f; tailWag = sin(ip * 8 * PI_F) }
         IdleAnim.DOZE -> if (ip < 0.88f) {
             open = (1f - ip * 2.2f).coerceIn(0f, 1f)
-            if (open <= 0.05f) eyes = "sleepy"
+            if (open <= 0.05f) { eyes = "sleepy"; earKind = "droop" }
+            noseRate = 0f
         } else {
             dy -= g.bh * 0.12f * sin((ip - 0.88f) / 0.12f * PI_F)
-            eyes = "wide"
+            eyes = "wide"; earKind = "tall"
         }
         IdleAnim.YAWN -> {
             yawn = sin(ip * PI_F)
             mouth = "yawn"
             if (ip in 0.2f..0.8f) eyes = "closed"
+            earKind = "back"
         }
-        IdleAnim.LOOK_AROUND -> gaze = Offset(sin(ip * 2 * PI_F) * 0.9f, 0f)
+        IdleAnim.LOOK_AROUND -> { gaze = Offset(sin(ip * 2 * PI_F) * 0.9f, 0f); earKind = "listen" }
         IdleAnim.BLEP -> if (ip in 0.1f..0.9f) mouth = "blep"
         IdleAnim.WAVE -> { paws = "wave"; if (eyes == "normal") eyes = "happy" }
+        IdleAnim.GROOM -> {
+            paws = "groom"; eyes = "closed"; earKind = "relaxedBack"; noseSteady = true
+            mouth = if (ip in 0.55f..0.78f) "blep" else "cat"
+            rot += sin(ip * 4 * PI_F) * 3f
+        }
+        IdleAnim.EAR_WASH -> {
+            paws = "ear"; eyes = "closed"; earKind = "wash"; noseSteady = true
+            mouth = if (ip in 0.3f..0.8f) "blep" else "cat"
+            rot += -7f * bump(ip)
+        }
+        IdleAnim.PERISCOPE -> {
+            val s = bump(ip, 0.2f)
+            sy *= 1f + 0.17f * s; sx *= 1f - 0.08f * s; dy -= g.bh * 0.05f * s
+            earKind = "tall"; eyes = "wide"; paws = "tuck"; noseRate = 9f
+            gaze = Offset(sin(ip * 2 * PI_F) * 0.8f, -0.35f)
+        }
+        IdleAnim.LOAF -> {
+            val s = bump(ip, 0.06f)
+            sx *= 1f + 0.1f * s; sy *= 1f - 0.12f * s
+            feet = false; paws = "none"; earKind = "back"; noseRate = 2f
+            if (ip > 0.2f) { eyes = "sleepy"; noseRate = 0f }
+        }
+        IdleAnim.FLOP -> {
+            flop = when {
+                ip < 0.12f -> smooth(ip / 0.12f)
+                ip > 0.9f -> 1f - smooth((ip - 0.9f) / 0.1f)
+                else -> 1f
+            }
+            if (flop > 0.5f) { eyes = "closed"; mouth = "cat"; blush = "lines"; noseRate = 0f }
+            earKind = "droop"
+            if (ip in 0.2f..0.88f) fx += "flowers"
+        }
+        IdleAnim.BINKY -> {
+            val h = sin(ip * PI_F)
+            dy -= h * g.bh * 0.55f
+            rot += sin(ip * 2 * PI_F) * 26f
+            sx *= 1f - 0.25f * h // the mid-air twist
+            if (ip > 0.88f) { sy *= 0.9f; sx *= 1.08f }
+            eyes = "happy"; mouth = "grin"; earKind = "flick"
+            if (ip in 0.25f..0.75f) fx += "sparkles"
+        }
+        IdleAnim.ZOOMIES -> {
+            val env = bump(ip, 0.12f)
+            val ph = ip * 3 * PI_F
+            dx += sin(ph) * g.bw * 0.5f * env
+            dy -= abs(sin(ip * 11 * PI_F)) * g.bh * 0.12f * env
+            rot += cos(ph) * 10f * env
+            eyes = "happy"; mouth = "grin"; earKind = "back"
+            puffAt = Offset(g.cx + dx - cos(ph) * g.bw * 0.4f, g.ground - g.bh * 0.03f); puffP = (ip * 6f) % 1f
+        }
+        IdleAnim.SNIFF -> {
+            val s = bump(ip, 0.25f)
+            sx *= 1f + 0.04f * s; sy *= 1f + 0.03f * s; dy += g.bh * 0.015f * s
+            earKind = "tall"; noseRate = 11f; gaze = Offset(0f, 0.45f * s)
+        }
+        IdleAnim.NUDGE -> {
+            val s = bump(ip, 0.25f)
+            val boop = if (ip in 0.42f..0.62f) sin((ip - 0.42f) / 0.2f * PI_F) else 0f
+            val k = 1f + 0.07f * s + 0.05f * boop
+            sx *= k; sy *= k; dy += g.bh * 0.02f * s
+            eyes = "sparkle"; earKind = "relaxedBack"; fx += "question"
+        }
+        IdleAnim.EAR_SHAKE -> { earKind = "shake"; eyes = "closed"; dx += sin(ip * 12 * PI_F) * g.bw * 0.008f }
+        IdleAnim.BLISS -> {
+            val s = bump(ip, 0.2f)
+            eyes = "closed"; mouth = "cat"; blush = "lines"; earKind = "relaxedBack"; noseRate = 0f
+            rot += sin(ip * 2 * PI_F) * 3f; sy *= 1f - 0.035f * s; sx *= 1f + 0.02f * s
+        }
+        IdleAnim.CHIN -> {
+            rot += sin(ip * 6 * PI_F) * 7f * bump(ip, 0.2f)
+            eyes = "closed"; mouth = "cat"; blush = "lines"; earKind = "relaxed"; noseSteady = true
+        }
+        IdleAnim.SNEEZE -> when {
+            ip < 0.45f -> {
+                val k = ip / 0.45f
+                if (ip > 0.22f) eyes = "squeeze"
+                noseRate = 14f; dy -= g.bh * 0.03f * k; sy *= 1f + 0.03f * k; earKind = "tall"
+            }
+            ip < 0.62f -> {
+                sy *= 0.88f; sx *= 1.08f; dy += g.bh * 0.03f; mouth = "o"; eyes = "squeeze"; earKind = "flick"
+                puffAt = Offset(g.cx + dx, g.noseY + g.bh * 0.05f); puffP = (ip - 0.45f) / 0.17f
+            }
+            else -> { earKind = "shake"; eyes = "happy"; puffAt = Offset(g.cx + dx, g.noseY + g.bh * 0.05f); puffP = ((ip - 0.45f) / 0.35f).coerceAtMost(1f) }
+        }
+        IdleAnim.MUNCH -> {
+            paws = "nibble"; mouth = "chew"; noseRate = 9f
+            snack = look.idle?.snack ?: "carrot"
+            bites = (ip * 4f).toInt().coerceAtMost(3) / 4f
+            rot += sin(t * 9f) * 1.2f
+        }
+        IdleAnim.EARS_DOWN -> if (ip < 0.72f) {
+            earKind = "flat"; eyes = "closed"; blush = "lines"; mouth = "cat"; noseRate = 0f
+        } else {
+            earKind = "shake"; eyes = "happy"
+        }
+        IdleAnim.THUMP -> {
+            when {
+                ip < 0.3f -> { sy *= 1f + 0.06f * (ip / 0.3f); dy -= g.bh * 0.04f * (ip / 0.3f) }
+                ip < 0.42f -> { sy *= 0.9f; sx *= 1.06f; puffAt = Offset(g.cx + dx + g.bw * 0.22f, g.ground - g.bh * 0.02f); puffP = (ip - 0.3f) / 0.12f }
+                else -> { puffAt = Offset(g.cx + dx + g.bw * 0.22f, g.ground - g.bh * 0.02f); puffP = ((ip - 0.3f) / 0.5f).coerceAtMost(1f) }
+            }
+            brows = "determined"; eyes = "smug"; mouth = "pout"; earKind = "tall"; fx += "anger"
+        }
+        IdleAnim.STARTLE -> {
+            val h = sin(ip * PI_F)
+            dy -= h * g.bh * 0.18f; sy *= 1f + 0.05f * h
+            eyes = "wide"; mouth = "o"; earKind = "tall"; accessory = "exclaim"
+        }
+        IdleAnim.TAIL_FLICK -> { tailWag = sin(ip * 8 * PI_F); rot += sin(ip * 4 * PI_F) * 4f; eyes = if (ip < 0.4f) "wide" else "happy"; fx += "shine" }
         null -> Unit
+    }
+    // hopping around the room: up and over, leaning the way it goes, a soft squash on landing
+    if (a.hop > 0f) {
+        val h = sin(a.hop * PI_F)
+        dy -= h * g.bh * 0.2f
+        rot += a.dir * 7f * h
+        sy *= 1f + 0.08f * h; sx *= 1f - 0.05f * h
+        if (a.hop < 0.1f || a.hop > 0.9f) { sy *= 0.95f; sx *= 1.04f }
+        if (earKind == null) earKind = "back"
     }
     dy -= a.jump * g.bh * 0.35f
     sy *= 1f - 0.14f * a.squash
     sx *= 1f + 0.12f * a.squash
     gaze = Offset(gaze.x.coerceIn(-1f, 1f), gaze.y.coerceIn(-1f, 1f))
+    if (eyes in setOf("closed", "sleepy", "sob") || mouth == "yawn") noseRate = 0f
+    val noseDy = if (noseRate <= 0f) 0f else {
+        val active = noseSteady || noseRate >= 8f || sin(t * 1.3f + 0.6f) > -0.25f // bursts of twitching
+        if (active) sin(t * 2 * PI_F * noseRate) * g.bw * 0.006f else 0f
+    }
 
     val fur = look.body
-    val ears = earPose(m, eyes, paws, wave, a.earTwitch, t)
+    val ears = earPose(m, eyes, paws, wave, a.earTwitch, t, earKind, a.listen)
 
     look.aura?.let { drawCircle(brush = glow(Offset(g.cx, g.top + g.bh * 0.35f), g.bw * 1.05f, it, 0.38f), radius = g.bw * 1.05f, center = Offset(g.cx, g.top + g.bh * 0.35f)) }
-    if ("rain" in m.fx) drawRain(t)
-    // contact shadow: darker and smaller right under the bunny, lighter when it hops
-    val lift = (a.jump + (-dy / g.bh).coerceAtLeast(0f)).coerceIn(0f, 1f)
-    softSpot(Offset(g.cx + dx, g.ground - g.bh * 0.01f), g.bw * 0.5f * (1f - lift * 0.35f), g.bh * 0.075f, DeepShadow, 0.30f * (1f - lift * 0.5f))
+    if ("rain" in fx) drawRain(t)
+    if (look.cushion && (m.eyes == "sleepy" || idle == IdleAnim.LOAF || idle == IdleAnim.DOZE || idle == IdleAnim.FLOP)) drawCushion(g)
+    // contact shadow: darker and smaller right under the bunny, lighter when it hops, long when it flops
+    val lift = (a.jump + (-dy / g.bh).coerceAtLeast(0f) * (1f - flop)).coerceIn(0f, 1f)
+    softSpot(Offset(g.cx + dx, g.ground - g.bh * 0.01f), g.bw * 0.5f * (1f - lift * 0.35f) * (1f + flop * 0.55f), g.bh * 0.075f, DeepShadow, 0.30f * (1f - lift * 0.5f))
 
+    // the flop: it rolls onto its side around the spot where it sits, and settles on the floor
+    val flopDeg = flop * 74f
+    val fs = sin(flopDeg * PI_F / 180f)
     withTransform({
-        translate(dx, dy)
+        translate(dx - g.bh * 0.5f * fs, dy - g.bw * 0.43f * fs)
+        rotate(flopDeg, Offset(g.cx, g.ground))
         rotate(rot, Offset(g.cx, g.top + g.bh * 0.55f))
         scale(sx, sy, Offset(g.cx, g.ground))
     }) {
-        if (m.accessory == "umbrella") drawUmbrella(g, t)
-        drawTail(g, fur)
+        if (accessory == "umbrella") drawUmbrella(g, t)
+        drawTail(g, fur, tailWag)
         drawEars(g, look.species, fur, ears, back = true)
-        drawBody(g, fur)
-        drawEars(g, look.species, fur, ears, back = false)
-        drawFace(g, fur, eyes, mouth, m.brows, m.blush, open, gaze, yawn, t)
-        drawAccessory(g, m.accessory, t)
+        drawBody(g, fur, feet)
+        drawFace(g, fur, eyes, mouth, brows, blush, open, gaze, yawn, t, noseDy)
+        drawAccessory(g, accessory, t)
         look.outfit?.let { drawOutfit(g, it, ears, t) }
+        snack?.let { drawSnack(it, Offset(g.cx, g.mouthY + g.bh * 0.09f), g.bw * 0.19f * (1f - bites * 0.75f), t) }
         drawPaws(g, paws, fur, t)
     }
 
-    if ("notes" in m.fx && look.musicOn) drawNotes(g, t)
-    if ("zzz" in m.fx || (idle == IdleAnim.DOZE && ip in 0.4f..0.88f)) drawZzz(g, t)
-    if ("sparkles" in m.fx) drawSparkles(g, t)
-    if ("steam" in m.fx) drawSteam(g, t)
-    if ("hearts" in m.fx) drawFloatingHearts(g, t)
+    puffAt?.let { drawPuff(it, g.bw * 0.05f, puffP) }
+    if ("notes" in fx && look.musicOn) drawNotes(g, t)
+    if ("zzz" in fx || (idle == IdleAnim.DOZE && ip in 0.4f..0.88f) || (idle == IdleAnim.LOAF && ip in 0.35f..0.95f)) drawZzz(g, t)
+    if ("sparkles" in fx) drawSparkles(g, t)
+    if ("steam" in fx) drawSteam(g, t)
+    if ("hearts" in fx) drawFloatingHearts(g, t)
+    drawEmotes(g, fx, t)
     drawHeartBurst(g, a.hearts, dy)
 }
 
@@ -210,24 +370,33 @@ private class Ears(val left: Ear, val right: Ear) { fun side(s: Float) = if (s <
 
 /**
  * The ears tell you the mood at a glance: up and perky (happy, excited), relaxed (calm),
- * one flopped (curious), flat back (scared), drooping down the sides (sad, sleepy).
+ * one flopped (curious), flat back (scared, or blissed out), drooping down the sides (sad,
+ * sleepy). [kind] lets an action force a pose; [listen] swivels one ear like a little radar.
  */
-private fun earPose(m: MoodDef, eyes: String, paws: String, wave: Float, twitch: Float, t: Float): Ears {
-    val kind = when {
+private fun earPose(m: MoodDef, eyes: String, paws: String, wave: Float, twitch: Float, t: Float, kind0: String?, listen: Float): Ears {
+    val kind = kind0 ?: when {
         eyes == "squeeze" || paws == "cover" -> "back"
-        eyes == "sleepy" || eyes == "teary" || m.mouth == "frown" || m.brows == "worried" -> "droop"
-        eyes in setOf("happy", "heart", "sparkle", "wide") || paws == "cheer" || m.mouth == "grin" -> "up"
+        eyes == "sleepy" || eyes == "teary" || eyes == "sob" || m.mouth == "frown" || m.brows == "worried" -> "droop"
+        eyes in setOf("happy", "heart", "sparkle", "wide", "wink") || paws == "cheer" || m.mouth == "grin" -> "up"
         m.brows == "raised" || eyes == "side" || eyes == "dizzy" || m.motion == "tilt" -> "one"
         else -> "relaxed"
     }
     val sway = wave * 4f + sin(t * 1.3f) * 1.5f // a little lag and life
     fun tw(side: Float) = if (twitch * side > 0f) abs(twitch) * 14f * side else 0f
+    fun ls(side: Float) = if (listen * side > 0f) abs(listen) * 22f * side else 0f
     return when (kind) {
-        "up" -> Ears(Ear(-7f - sway + tw(-1f), 0.08f), Ear(7f + sway + tw(1f), 0.08f))
+        "up" -> Ears(Ear(-7f - sway + tw(-1f) + ls(-1f), 0.08f), Ear(7f + sway + tw(1f) + ls(1f), 0.08f))
+        "tall" -> Ears(Ear(-3f - sway * 0.3f + ls(-1f), 0.02f, 1.05f), Ear(3f + sway * 0.3f + ls(1f), 0.02f, 1.05f))
+        "flick" -> Ears(Ear(-34f - sway, 0.05f), Ear(34f + sway, 0.05f))
         "droop" -> Ears(Ear(-138f - sway * 0.5f, 0.36f, 0.9f), Ear(138f + sway * 0.5f, 0.36f, 0.9f))
         "back" -> Ears(Ear(-58f, 0.2f, 0.8f), Ear(58f, 0.2f, 0.8f))
+        "relaxedBack" -> Ears(Ear(-40f - sway * 0.4f, 0.28f, 0.9f), Ear(40f + sway * 0.4f, 0.28f, 0.9f))
+        "flat" -> Ears(Ear(-74f, 0.14f, 0.74f), Ear(74f, 0.14f, 0.74f))
+        "wash" -> Ears(Ear(-124f, 0.42f, 0.92f), Ear(17f + sway, 0.22f))
+        "shake" -> { val k = sin(t * 42f) * 22f; Ears(Ear(-14f - k, 0.12f), Ear(14f + k, 0.12f)) }
+        "listen" -> Ears(Ear(-10f - sway - abs(sin(t * 0.9f)) * 18f, 0.1f), Ear(10f + sway + abs(cos(t * 0.7f)) * 18f, 0.1f))
         "one" -> Ears(Ear(-10f - sway + tw(-1f), 0.1f), Ear(122f + sway * 0.5f, 0.32f, 0.9f))
-        else -> Ears(Ear(-17f - sway + tw(-1f), 0.22f), Ear(17f + sway + tw(1f), 0.22f))
+        else -> Ears(Ear(-17f - sway + tw(-1f) + ls(-1f), 0.22f), Ear(17f + sway + tw(1f) + ls(1f), 0.22f))
     }
 }
 
@@ -321,15 +490,15 @@ private fun bodyBrush(g: Geo, fur: Color): Brush = Brush.radialGradient(
     center = Offset(g.cx - g.bw * 0.2f, g.top + g.bh * 0.24f), radius = g.bw * 0.98f,
 )
 
-private fun DrawScope.drawTail(g: Geo, fur: Color) {
-    val c = Offset(g.right - g.bw * 0.03f, g.bottom - g.bh * 0.2f)
+private fun DrawScope.drawTail(g: Geo, fur: Color, wag: Float = 0f) {
+    val c = Offset(g.right - g.bw * 0.03f + wag * g.bw * 0.025f, g.bottom - g.bh * 0.2f - abs(wag) * g.bh * 0.01f)
     ball(c, g.bw * 0.095f, g.bw * 0.09f, lighter(fur, 0.35f), light = 0.7f, dark = 0.2f)
 }
 
-private fun DrawScope.drawBody(g: Geo, fur: Color) {
+private fun DrawScope.drawBody(g: Geo, fur: Color, feet: Boolean = true) {
     val brush = bodyBrush(g, fur)
-    // feet, poking out under the tummy
-    for (side in listOf(-1f, 1f)) {
+    // feet, poking out under the tummy (tucked away when it sits as a loaf)
+    if (feet) for (side in listOf(-1f, 1f)) {
         val c = Offset(g.cx + side * g.bw * 0.2f, g.bottom - g.bh * 0.015f)
         ball(c, g.bw * 0.13f, g.bh * 0.075f, fur, light = 0.45f, dark = 0.38f)
         for (k in listOf(-1f, 1f)) { // two little toe creases
@@ -436,10 +605,36 @@ private fun DrawScope.drawEye(ex: Float, ey: Float, r: Float, kind: String, open
             }
             drawPath(p, Ink, style = Stroke(width = r * 0.26f, cap = StrokeCap.Round))
         }
-        "side" -> { // half-lidded, looking sideways: suspicious
+        "wink" -> if (side < 0f) {
+            drawArc(Ink, 200f, 140f, false, Offset(ex - r * 1.0f, ey - r * 0.55f), Size(r * 2.0f, r * 1.6f), style = lid)
+        } else {
+            glossyEye(ex + lx, ey + ly, r * 1.86f, r * 2.2f * open.coerceAtLeast(0.3f), r, 1f, false, false, t)
+        }
+        "dot" -> { // tiny shocked eyes
+            drawOval(Ink, Offset(ex - r * 0.42f + lx * 0.5f, ey - r * 0.5f + ly * 0.5f), Size(r * 0.84f, r * 1.0f))
+            drawCircle(Color.White, r * 0.16f, Offset(ex - r * 0.12f + lx * 0.5f, ey - r * 0.22f + ly * 0.5f))
+        }
+        "sob" -> { // squeezed shut with little rivers of tears
+            drawArc(Ink, 200f, 140f, false, Offset(ex - r * 1.0f, ey - r * 0.35f), Size(r * 2.0f, r * 1.4f), style = lid)
+            val flow = (t * 1.6f) % 1f
+            val tear = Path().apply {
+                moveTo(ex + side * r * 0.2f, ey + r * 0.3f)
+                quadraticBezierTo(ex + side * r * 0.5f, ey + r * 1.6f, ex + side * r * 0.35f, ey + r * 2.6f)
+            }
+            drawPath(tear, Tear.copy(alpha = 0.85f), style = Stroke(width = r * 0.42f, cap = StrokeCap.Round))
+            drawCircle(Tear, r * 0.26f, Offset(ex + side * r * 0.38f, ey + r * (1.2f + flow * 1.6f)))
+        }
+        "smug" -> { // half-lidded, chin up: "hmph"
+            clipPath(Path().apply { addRect(Rect(ex - r * 2f, ey - r * 0.12f, ex + r * 2f, ey + r * 2f)) }) {
+                glossyEye(ex + lx * 0.4f, ey + r * 0.2f, r * 1.7f, r * 1.8f, r, 0.9f, false, false, t)
+            }
+            drawLine(Ink, Offset(ex - r * 0.95f, ey - r * 0.12f), Offset(ex + r * 0.95f, ey - r * 0.12f + side * r * 0.12f), r * 0.32f, StrokeCap.Round)
+        }
+        "side" -> { // half-lidded, looking sideways: suspicious (only the lower half of the eye shows)
             val off = r * 0.45f
-            glossyEye(ex + off, ey + r * 0.15f, r * 1.7f, r * 1.7f, r, 0.9f, false, false, t)
-            drawRect(fur, Offset(ex - r * 1.6f, ey - r * 1.7f), Size(r * 3.4f + off, r * 1.5f))
+            clipPath(Path().apply { addRect(Rect(ex - r * 2f, ey - r * 0.2f, ex + r * 2.6f, ey + r * 2f)) }) {
+                glossyEye(ex + off, ey + r * 0.15f, r * 1.7f, r * 1.7f, r, 0.9f, false, false, t)
+            }
             drawLine(Ink, Offset(ex - r * 0.9f, ey - r * 0.2f), Offset(ex + r * 0.95f + off, ey - r * 0.2f), r * 0.3f, StrokeCap.Round)
         }
         else -> { // normal, wide, sparkle, teary: big glossy eyes
@@ -455,11 +650,14 @@ private fun DrawScope.drawEye(ex: Float, ey: Float, r: Float, kind: String, open
 
 private fun DrawScope.drawFace(
     g: Geo, fur: Color, eyes: String, mouth: String, brows: String, blush: String,
-    open: Float, gaze: Offset, yawn: Float, t: Float,
+    open: Float, gaze: Offset, yawn: Float, t: Float, noseDy: Float = 0f,
 ) {
     val r = g.eyeR
-    // a slightly lighter muzzle puff around the nose and mouth (shows on darker fur)
-    for (side in listOf(-1f, 1f)) softSpot(Offset(g.cx + side * g.bw * 0.055f, g.mouthY - g.bh * 0.005f), g.bw * 0.085f, g.bh * 0.06f, lighter(fur, 0.8f), 0.7f)
+    // a slightly lighter muzzle puff around the nose and mouth (shows on darker fur); it twitches with the nose,
+    // and puffs out when it chews
+    val chewing = mouth == "chew"
+    val puff = if (chewing) 1f + 0.12f * abs(sin(t * 9f)) else 1f
+    for (side in listOf(-1f, 1f)) softSpot(Offset(g.cx + side * g.bw * 0.055f * puff, g.mouthY - g.bh * 0.005f + noseDy * 0.5f), g.bw * 0.085f * puff, g.bh * 0.06f, lighter(fur, 0.8f), 0.7f)
 
     for (side in listOf(-1f, 1f)) {
         val ex = g.cx + side * g.eyeDx
@@ -492,7 +690,7 @@ private fun DrawScope.drawFace(
 
     // a tiny pink nose, glossy like a jellybean
     val nw = g.bw * 0.052f
-    val ny = g.noseY
+    val ny = g.noseY + noseDy
     val nose = Path().apply {
         moveTo(g.cx - nw / 2, ny - nw * 0.2f)
         quadraticBezierTo(g.cx, ny - nw * 0.42f, g.cx + nw / 2, ny - nw * 0.2f)
@@ -513,8 +711,29 @@ private fun DrawScope.drawFace(
         for (k in listOf(-1f, 1f)) drawRoundRect(Color.White, Offset(mx + (if (k < 0) -mw * 0.3f else mw * 0.02f), y), Size(mw * 0.28f, mw * 0.36f), CornerRadius(mw * 0.08f, mw * 0.08f))
     }
     // the little line from nose to mouth that makes a bunny face
-    if (mouth !in setOf("o", "open", "yawn", "grin")) drawLine(InkSoft, Offset(mx, ny + nw * 0.32f), Offset(mx, my - mw * 0.05f), r * 0.2f, StrokeCap.Round)
+    if (mouth !in setOf("o", "open", "yawn", "grin", "pout")) drawLine(InkSoft, Offset(mx, ny + nw * 0.32f), Offset(mx, my - mw * 0.05f), r * 0.2f, StrokeCap.Round)
     when (mouth) {
+        "chew" -> { // munch munch: the little mouth opens and closes fast, teeth showing
+            val c = (sin(t * 18f) + 1f) / 2f
+            if (c > 0.45f) {
+                drawOval(Ink, Offset(mx - mw * 0.32f, my - mw * 0.1f), Size(mw * 0.64f, mw * (0.35f + 0.4f * c)))
+                teeth(my - mw * 0.12f)
+            } else {
+                drawArc(InkSoft, 10f, 160f, false, Offset(mx - mw, my - mw * 0.45f), Size(mw, mw * 0.8f), style = stroke)
+                drawArc(InkSoft, 10f, 160f, false, Offset(mx, my - mw * 0.45f), Size(mw, mw * 0.8f), style = stroke)
+            }
+        }
+        "pout" -> { // a tiny puckered "3"
+            drawArc(InkSoft, 270f, 180f, false, Offset(mx - mw * 0.25f, my - mw * 0.25f), Size(mw * 0.5f, mw * 0.45f), style = stroke)
+            drawArc(InkSoft, 270f, 180f, false, Offset(mx - mw * 0.25f, my + mw * 0.2f), Size(mw * 0.5f, mw * 0.45f), style = stroke)
+        }
+        "smirk" -> {
+            val p = Path().apply {
+                moveTo(mx - mw * 0.55f, my + mw * 0.2f)
+                quadraticBezierTo(mx + mw * 0.2f, my + mw * 0.45f, mx + mw * 0.75f, my - mw * 0.15f)
+            }
+            drawPath(p, InkSoft, style = stroke)
+        }
         "cat", "blep" -> {
             drawArc(InkSoft, 10f, 160f, false, Offset(mx - mw, my - mw * 0.45f), Size(mw, mw * 0.8f), style = stroke)
             drawArc(InkSoft, 10f, 160f, false, Offset(mx, my - mw * 0.45f), Size(mw, mw * 0.8f), style = stroke)
@@ -610,6 +829,25 @@ private fun DrawScope.drawPaws(g: Geo, pose: String, fur: Color, t: Float) {
         "hold" -> for (side in listOf(-1f, 1f)) { // holding the controller (drawn just before)
             paw(Offset(g.cx + side * g.bw * 0.15f, g.bottom - g.bh * 0.2f), w * 0.8f, h * 0.7f, side * -20f, fur, 0)
         }
+        "groom" -> for (side in listOf(-1f, 1f)) { // washing its face: paws rub up and down over the cheeks
+            val ph = t * 9f + side * 1.3f
+            val c = Offset(g.cx + side * (g.bw * 0.13f + cos(ph) * g.bw * 0.02f), g.mouthY + g.bh * 0.01f + sin(ph) * g.bh * 0.035f)
+            paw(c, w * 0.85f, h * 1.15f, side * -28f, fur, 2)
+        }
+        "ear" -> { // holding its left ear down to clean it
+            val bob = sin(t * 8f) * g.bh * 0.02f
+            for (side in listOf(-1f, 1f)) {
+                val c = Offset(g.cx - g.bw * 0.34f + side * g.bw * 0.07f, g.top + g.bh * 0.42f + side * bob)
+                paw(c, w * 0.8f, h * 1.1f, 35f, fur, 2)
+            }
+        }
+        "tuck" -> for (side in listOf(-1f, 1f)) { // standing up: paws held to the chest
+            paw(Offset(g.cx + side * g.bw * 0.075f, g.pawY - g.bh * 0.07f), w * 0.7f, h * 0.85f, side * -18f, fur, 0)
+        }
+        "nibble" -> for (side in listOf(-1f, 1f)) { // holding a snack up to the mouth
+            paw(Offset(g.cx + side * g.bw * 0.085f, g.mouthY + g.bh * 0.11f), w * 0.72f, h * 0.9f, side * -38f, fur, 0)
+        }
+        "none" -> Unit // tucked away (a loaf)
         else -> for (side in listOf(-1f, 1f)) { // resting on the tummy
             paw(Offset(g.cx + side * g.bw * 0.16f, g.pawY), w * 0.82f, h, side * -10f, fur, 0)
         }
@@ -1029,4 +1267,189 @@ private fun DrawScope.drawHeartBurst(g: Geo, t: Float, lift: Float) {
         val y = g.top + lift - g.bh * 0.15f - t * g.bh * 0.5f - (i % 2) * g.bh * 0.08f
         shinyHeart(Offset(x, y), g.bw * 0.036f * (0.8f + (i % 3) * 0.2f), max(0f, 1f - t))
     }
+}
+
+// ---------------------------------------------------------------------- its bed
+/** A plump round cushion under the bunny when it naps (the "Bunny bed" room item). */
+private fun DrawScope.drawCushion(g: Geo) {
+    val c = Offset(g.cx, g.ground - g.bh * 0.015f)
+    val rx = g.bw * 0.66f
+    val ry = g.bh * 0.15f
+    val base = Color(0xFFF6B8CB)
+    drawOval(brush = Brush.radialGradient(0f to lighter(base, 0.5f), 0.6f to base, 1f to shade(base, 0.35f),
+        center = Offset(c.x - rx * 0.3f, c.y - ry * 0.6f), radius = rx * 1.2f), topLeft = Offset(c.x - rx, c.y - ry), size = Size(rx * 2, ry * 2))
+    // a softer top, then a stitched rim
+    drawOval(lighter(base, 0.35f).copy(alpha = 0.8f), Offset(c.x - rx * 0.82f, c.y - ry * 0.78f), Size(rx * 1.64f, ry * 1.1f))
+    val dash = g.bw * 0.03f
+    var x = c.x - rx * 0.78f
+    while (x < c.x + rx * 0.78f) {
+        val k = (x - c.x) / (rx * 0.85f)
+        val y = c.y + ry * 0.55f * sqrt((1f - k * k).coerceAtLeast(0f))
+        drawLine(Color.White.copy(alpha = 0.7f), Offset(x, y), Offset(x + dash * 0.6f, y), g.bw * 0.008f, StrokeCap.Round)
+        x += dash
+    }
+}
+
+// ---------------------------------------------------------------------- snacks
+/** A little snack held up to the mouth while it munches. [s] is its size. */
+fun DrawScope.drawSnack(id: String, c: Offset, s: Float, t: Float = 0f) {
+    if (s < 1f) return
+    when (id) {
+        "hay" -> { // a little bundle of hay, tied in the middle
+            for (k in -3..3) {
+                val x = c.x + k * s * 0.09f
+                drawLine(lerp(Color(0xFFE9C46A), Color(0xFFC9A227), (k + 3) / 6f), Offset(x - s * 0.12f, c.y - s * 0.55f), Offset(x + s * 0.12f, c.y + s * 0.5f), s * 0.07f, StrokeCap.Round)
+            }
+            drawLine(Color(0xFFB5838D), Offset(c.x - s * 0.36f, c.y), Offset(c.x + s * 0.36f, c.y), s * 0.1f, StrokeCap.Round)
+        }
+        "lettuce" -> {
+            val leaf = Path().apply {
+                moveTo(c.x, c.y + s * 0.55f)
+                cubicTo(c.x - s * 0.75f, c.y + s * 0.2f, c.x - s * 0.5f, c.y - s * 0.7f, c.x, c.y - s * 0.6f)
+                cubicTo(c.x + s * 0.5f, c.y - s * 0.7f, c.x + s * 0.75f, c.y + s * 0.2f, c.x, c.y + s * 0.55f)
+                close()
+            }
+            drawPath(leaf, brush = Brush.radialGradient(0f to Color(0xFFC7F0A4), 0.6f to Color(0xFF7CCB5B), 1f to Color(0xFF3E9A3A), center = Offset(c.x - s * 0.15f, c.y - s * 0.2f), radius = s))
+            drawLine(Color(0xFFE6F8D2), Offset(c.x, c.y + s * 0.5f), Offset(c.x, c.y - s * 0.45f), s * 0.07f, StrokeCap.Round)
+        }
+        "parsley" -> {
+            drawLine(Color(0xFF4E9F3D), Offset(c.x, c.y + s * 0.6f), Offset(c.x, c.y - s * 0.1f), s * 0.07f, StrokeCap.Round)
+            for ((ox, oy) in listOf(-0.25f to -0.25f, 0.22f to -0.3f, 0f to -0.5f, -0.1f to 0.05f, 0.18f to 0.02f)) {
+                val p = Offset(c.x + ox * s, c.y + oy * s)
+                ball(p, s * 0.2f, s * 0.18f, Color(0xFF5DBB47), light = 0.45f, dark = 0.3f)
+            }
+        }
+        "carrot" -> {
+            val body = Path().apply {
+                moveTo(c.x - s * 0.22f, c.y - s * 0.35f)
+                quadraticBezierTo(c.x, c.y - s * 0.45f, c.x + s * 0.22f, c.y - s * 0.35f)
+                lineTo(c.x + s * 0.03f, c.y + s * 0.6f)
+                quadraticBezierTo(c.x, c.y + s * 0.66f, c.x - s * 0.03f, c.y + s * 0.6f)
+                close()
+            }
+            drawPath(body, brush = Brush.linearGradient(0f to Color(0xFFFFB25B), 1f to Color(0xFFEF6C1A), start = Offset(c.x - s * 0.2f, c.y), end = Offset(c.x + s * 0.2f, c.y)))
+            for (k in 0..2) drawLine(Color(0xFFD9580F).copy(alpha = 0.6f), Offset(c.x - s * 0.12f, c.y - s * 0.15f + k * s * 0.22f), Offset(c.x - s * 0.02f, c.y - s * 0.13f + k * s * 0.22f), s * 0.04f, StrokeCap.Round)
+            for (k in listOf(-1f, 0f, 1f)) drawLine(Leaf, Offset(c.x, c.y - s * 0.4f), Offset(c.x + k * s * 0.22f, c.y - s * 0.78f), s * 0.08f, StrokeCap.Round)
+        }
+        "strawberry" -> {
+            val b = Path().apply {
+                moveTo(c.x, c.y + s * 0.6f)
+                cubicTo(c.x - s * 0.7f, c.y + s * 0.1f, c.x - s * 0.5f, c.y - s * 0.45f, c.x, c.y - s * 0.38f)
+                cubicTo(c.x + s * 0.5f, c.y - s * 0.45f, c.x + s * 0.7f, c.y + s * 0.1f, c.x, c.y + s * 0.6f)
+                close()
+            }
+            drawPath(b, brush = Brush.radialGradient(0f to Color(0xFFFF8A8A), 0.6f to Color(0xFFE63946), 1f to Color(0xFFB2182B), center = Offset(c.x - s * 0.15f, c.y - s * 0.1f), radius = s * 0.9f))
+            for ((ox, oy) in listOf(-0.2f to -0.05f, 0.18f to -0.08f, 0f to 0.15f, -0.12f to 0.32f, 0.14f to 0.3f, 0f to -0.2f)) {
+                drawOval(Color(0xFFFFE08A), Offset(c.x + ox * s - s * 0.03f, c.y + oy * s - s * 0.04f), Size(s * 0.06f, s * 0.08f))
+            }
+            for (k in -2..2) drawLine(Leaf, Offset(c.x, c.y - s * 0.4f), Offset(c.x + k * s * 0.13f, c.y - s * 0.4f - (2 - abs(k)) * s * 0.06f - s * 0.05f), s * 0.08f, StrokeCap.Round)
+        }
+        "apple" -> { // an apple slice: red skin, cream flesh, two seeds
+            drawArc(brush = Brush.linearGradient(0f to Color(0xFFFF6B6B), 1f to Color(0xFFC92A2A), start = Offset(c.x, c.y - s * 0.5f), end = Offset(c.x, c.y + s * 0.5f)),
+                startAngle = -10f, sweepAngle = 200f, useCenter = true, topLeft = Offset(c.x - s * 0.55f, c.y - s * 0.45f), size = Size(s * 1.1f, s * 0.9f))
+            drawArc(Color(0xFFFFF4D6), -6f, 192f, true, Offset(c.x - s * 0.48f, c.y - s * 0.38f), Size(s * 0.96f, s * 0.72f))
+            for (k in listOf(-1f, 1f)) drawOval(Color(0xFF5C3D2E), Offset(c.x + k * s * 0.1f - s * 0.04f, c.y + s * 0.02f), Size(s * 0.08f, s * 0.13f))
+        }
+        "blueberry" -> for ((ox, oy) in listOf(-0.22f to 0.12f, 0.22f to 0.12f, 0f to -0.2f)) {
+            val p = Offset(c.x + ox * s, c.y + oy * s)
+            ball(p, s * 0.26f, s * 0.26f, Color(0xFF4C6EF5), light = 0.5f, dark = 0.45f)
+            drawCircle(Color(0xFF2B3A8C), s * 0.05f, p + Offset(0f, -s * 0.16f))
+        }
+        "banana" -> {
+            drawArc(brush = Brush.linearGradient(0f to Color(0xFFFFF3A0), 1f to Color(0xFFF2C200), start = Offset(c.x, c.y - s * 0.4f), end = Offset(c.x, c.y + s * 0.4f)),
+                startAngle = 200f, sweepAngle = 140f, useCenter = false, topLeft = Offset(c.x - s * 0.6f, c.y - s * 0.4f), size = Size(s * 1.2f, s * 1.0f),
+                style = Stroke(width = s * 0.32f, cap = StrokeCap.Round))
+        }
+        "dandelion" -> {
+            drawLine(Leaf, Offset(c.x, c.y + s * 0.65f), Offset(c.x, c.y), s * 0.07f, StrokeCap.Round)
+            for (i in 0 until 12) {
+                val ang = i * PI_F / 6f
+                drawLine(Color(0xFFFFD43B), Offset(c.x, c.y - s * 0.12f), Offset(c.x + cos(ang) * s * 0.34f, c.y - s * 0.12f + sin(ang) * s * 0.34f), s * 0.11f, StrokeCap.Round)
+            }
+            drawCircle(Color(0xFFF59F00), s * 0.12f, Offset(c.x, c.y - s * 0.12f))
+        }
+        else -> drawCircle(Color(0xFFFFB25B), s * 0.3f, c)
+    }
+}
+
+// ---------------------------------------------------------------------- puffs and emotes
+/** A small cloud of dust (a thump, zoomies) or a sneeze, growing and fading over [p] 0..1. */
+private fun DrawScope.drawPuff(c: Offset, r: Float, p: Float) {
+    if (p <= 0f || p >= 1f) return
+    val a = (1f - p) * 0.8f
+    for (i in 0 until 4) {
+        val ang = PI_F * (0.9f + i * 0.4f)
+        val d = r * (0.5f + p * 2.2f)
+        val pc = c + Offset(cos(ang) * d, sin(ang) * d * 0.5f - p * r)
+        drawCircle(brush = glow(pc, r * (0.6f + p), Color.White, a), radius = r * (0.6f + p), center = pc)
+    }
+}
+
+/** Little emotes by the head: ? … 💢 💡 flowers and a twinkle. */
+private fun DrawScope.drawEmotes(g: Geo, fx: Set<String>, t: Float) {
+    val bob = sin(t * 3f) * g.bh * 0.02f
+    val spot = Offset(g.right + g.bw * 0.02f, g.top - g.bh * 0.05f + bob)
+    if ("question" in fx) {
+        val s = g.bw * 0.07f
+        val c = spot + Offset(0f, -s * 0.2f)
+        val tilt = sin(t * 2.4f) * 8f
+        withTransform({ rotate(tilt, c) }) {
+            val q = Path().apply {
+                moveTo(c.x - s * 0.5f, c.y - s * 0.45f)
+                cubicTo(c.x - s * 0.5f, c.y - s * 1.15f, c.x + s * 0.6f, c.y - s * 1.15f, c.x + s * 0.55f, c.y - s * 0.45f)
+                cubicTo(c.x + s * 0.5f, c.y - s * 0.05f, c.x, c.y - s * 0.05f, c.x, c.y + s * 0.35f)
+            }
+            drawPath(q, Color(0xFF8E7CC3), style = Stroke(width = s * 0.34f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawCircle(Color(0xFF8E7CC3), s * 0.2f, Offset(c.x, c.y + s * 0.85f))
+        }
+    }
+    if ("anger" in fx) { // a cute cross vein, pulsing
+        val s = g.bw * 0.085f * (1f + 0.12f * abs(sin(t * 6f)))
+        val c = Offset(g.cx + g.bw * 0.34f, g.top + g.bh * 0.1f)
+        for (k in 0 until 4) {
+            val ang = PI_F / 4f + k * PI_F / 2f
+            // four little strokes bowing toward a gap in the middle: the anime "anger vein"
+            val o = c + Offset(cos(ang) * s * 0.95f, sin(ang) * s * 0.95f)
+            drawArc(Color(0xFFFF4D6D), (ang * 180f / PI_F) + 140f, 80f, false, Offset(o.x - s * 0.62f, o.y - s * 0.62f), Size(s * 1.24f, s * 1.24f),
+                style = Stroke(width = s * 0.2f, cap = StrokeCap.Round))
+        }
+    }
+    if ("dots" in fx) { // a thought bubble filling with "…"
+        val c = spot + Offset(-g.bw * 0.02f, 0f)
+        val w = g.bw * 0.22f
+        drawRoundRect(Color.White.copy(alpha = 0.92f), Offset(c.x - w / 2, c.y - w * 0.28f), Size(w, w * 0.56f), CornerRadius(w * 0.28f, w * 0.28f))
+        drawCircle(Color.White.copy(alpha = 0.92f), w * 0.07f, Offset(c.x - w * 0.42f, c.y + w * 0.38f))
+        val n = ((t * 2f) % 4f).toInt()
+        for (i in 0 until 3) drawCircle(Ink.copy(alpha = if (i < n) 0.8f else 0.18f), w * 0.06f, Offset(c.x - w * 0.24f + i * w * 0.24f, c.y))
+    }
+    if ("idea" in fx) { // a glowing lightbulb
+        val c = Offset(g.cx + g.bw * 0.05f, g.top - g.bh * 0.42f + bob)
+        val r = g.bw * 0.07f
+        drawCircle(brush = glow(c, r * 2.6f, Gold, 0.5f), radius = r * 2.6f, center = c)
+        ball(c, r, r, Color(0xFFFFE066), light = 0.7f, dark = 0.2f)
+        drawRoundRect(Color(0xFFB0A8B9), Offset(c.x - r * 0.45f, c.y + r * 0.8f), Size(r * 0.9f, r * 0.5f), CornerRadius(r * 0.15f, r * 0.15f))
+        for (k in -1..1) {
+            val ang = -PI_F / 2 + k * 0.7f
+            drawLine(Gold, c + Offset(cos(ang), sin(ang)) * (r * 1.4f), c + Offset(cos(ang), sin(ang)) * (r * 1.9f), r * 0.22f, StrokeCap.Round)
+        }
+    }
+    if ("flowers" in fx) for (i in 0 until 3) { // little blossoms drifting up: total contentment
+        val p = (t * 0.25f + i / 3f) % 1f
+        val c = Offset(g.cx + (i - 1) * g.bw * 0.5f + sin(t + i) * g.bw * 0.04f, g.top + g.bh * 0.25f - p * g.bh * 0.6f)
+        val r = g.bw * 0.03f
+        val a = (1f - p) * 0.9f
+        for (k in 0 until 5) {
+            val ang = k * 2 * PI_F / 5 + t * 0.6f
+            drawCircle(Color(0xFFFFB3C6).copy(alpha = a), r * 0.6f, c + Offset(cos(ang), sin(ang)) * r * 0.7f)
+        }
+        drawCircle(Color(0xFFFFE066).copy(alpha = a), r * 0.45f, c)
+    }
+    if ("shine" in fx) { // a twinkle by the ear
+        val k = (sin(t * 5f) + 1f) / 2f
+        val c = Offset(g.left - g.bw * 0.02f, g.top + g.bh * 0.05f)
+        val r = g.bw * 0.05f * (0.6f + k * 0.5f)
+        drawCircle(brush = glow(c, r * 2f, Gold, 0.4f * k), radius = r * 2f, center = c)
+        drawPath(star(c.x, c.y, r, 4, 0.28f), Color(0xFFFFF1B8))
+    }
+    if ("puff" in fx) drawPuff(Offset(g.cx + g.bw * 0.25f, g.ground - g.bh * 0.02f), g.bw * 0.05f, (t * 0.8f) % 1f)
 }

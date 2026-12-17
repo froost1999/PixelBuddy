@@ -3,6 +3,9 @@ package com.king.buddy.engine
 import com.king.buddy.Graph
 import com.king.buddy.core.audio.Babble
 import com.king.buddy.core.brain.RuleEngine
+import com.king.buddy.core.care.FeedOutcome
+import com.king.buddy.core.care.Feeding
+import com.king.buddy.core.care.Snacks
 import com.king.buddy.core.brain.Signals
 import com.king.buddy.core.diary.BuddyLog
 import com.king.buddy.core.diary.DiaryMath
@@ -11,13 +14,20 @@ import com.king.buddy.core.diary.DiaryStats
 import com.king.buddy.core.diary.DiarySync
 import com.king.buddy.core.diary.DiaryTick
 import com.king.buddy.core.engine.Frame
+import com.king.buddy.core.engine.Lines
 import com.king.buddy.core.engine.MoodDirector
 import com.king.buddy.core.engine.Triggers
 import com.king.buddy.core.focus.Focus
 import com.king.buddy.core.focus.FocusConfig
 import com.king.buddy.core.focus.FocusEvent
+import com.king.buddy.core.focus.FocusPhase
 import com.king.buddy.core.focus.FocusState
 import com.king.buddy.core.geometry.PetZone
+import com.king.buddy.core.habits.Habit
+import com.king.buddy.core.habits.Habits
+import com.king.buddy.core.home.Room
+import com.king.buddy.core.idle.IdleAnim
+import com.king.buddy.core.idle.TouchBrain
 import com.king.buddy.core.needs.Needs
 import com.king.buddy.core.needs.NeedsMath
 import com.king.buddy.core.needs.TickContext
@@ -35,11 +45,15 @@ import com.king.buddy.core.wellness.WellnessState
 import com.king.buddy.net.Link
 import com.king.buddy.net.PcState
 import com.king.buddy.sense.PhoneState
+import com.king.buddy.service.HabitNotifier
 import com.king.buddy.widget.BuddyWidget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -47,7 +61,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 import androidx.glance.appwidget.updateAll
+import kotlin.random.Random
 
 /** Everything the screens, dream, tile and widget draw from. */
 data class BuddyUi(
@@ -67,6 +83,9 @@ data class BuddyUi(
 ) {
     val online get() = link == Link.ONLINE
 }
+
+/** Something the bunny should do with its body (and, for munching, which snack). */
+data class ActRequest(val anim: IdleAnim, val snack: String? = null)
 
 /**
  * Ticks twice a second while anything is on screen (every 30 s otherwise), gathers all
@@ -101,6 +120,18 @@ class BuddyEngine(private val g: Graph) {
     private var sleepStartMs: Long? = null
     var lastTouchMs = 0L
         private set
+    private var lastHabitCheck = 0L
+    private var lastStrokeLineMs = 0L
+    private var strokeCarryMs = 0L
+
+    /** Body language for the bunny on screen: munching, binkies after good news, a thump at a failed build… */
+    private val _acts = MutableSharedFlow<List<ActRequest>>(extraBufferCapacity = 8)
+    val acts: SharedFlow<List<ActRequest>> = _acts.asSharedFlow()
+    private fun play(vararg a: ActRequest) { _acts.tryEmit(a.toList()) }
+
+    /** The habit the bunny just reminded you about (shows Done / Later on the home screen). */
+    private val _habit = MutableStateFlow<Habit?>(null)
+    val pendingHabit: StateFlow<Habit?> = _habit.asStateFlow()
 
     private val _ui = MutableStateFlow(compose(System.currentTimeMillis(), Signals()))
     val ui: StateFlow<BuddyUi> = _ui.asStateFlow()
@@ -126,6 +157,14 @@ class BuddyEngine(private val g: Graph) {
     }
 
     private fun today(): String = LocalDate.now().toString()
+
+    /** Which "linesWhen" moments apply: time of day, weekday, weather. */
+    private fun moment(now: LocalDateTime): Set<String> {
+        val w = g.weather.now.value
+        return Lines.context(now.hour, now.dayOfWeek.value, w?.condition, w?.tempC)
+    }
+
+    private fun baseVars(now: LocalDateTime): Map<String, String> = Lines.baseVars(g.settings.value.name, now.hour, now.dayOfWeek.value)
     private fun focusCfg(s: BuddySettings) = FocusConfig(s.focusWork, s.focusShort, s.focusLong)
 
     // ------------------------------------------------------------------ the loop
@@ -153,7 +192,8 @@ class BuddyEngine(private val g: Graph) {
         val s = g.settings.value
         val pack = g.skins.value
         val needs = g.needs.value
-        val frame = director.frame(g.brain.value, sig, s.name, s.personality, nowMs)
+        val now = LocalDateTime.now()
+        val frame = director.frame(g.brain.value, sig, s.name, s.personality, nowMs, moment(now), baseVars(now))
         val species = Skins.speciesFor(pack, s.species, needs.level)
         val pc = g.client.current
         val date = LocalDate.now()
@@ -207,7 +247,7 @@ class BuddyEngine(private val g: Graph) {
         }
 
         val (w, nudge) = Wellness.tick(
-            wellness, WellnessConfig(s.wellnessEyes, s.wellnessWater, s.wellnessPosture), nowMs,
+            wellness, WellnessConfig(eyes = s.wellnessEyes, water = false, posture = s.wellnessPosture), nowMs, // water is a habit reminder now
             active = online && pc.idle < 60,
         )
         wellness = w
@@ -223,7 +263,8 @@ class BuddyEngine(private val g: Graph) {
             FocusEvent.WORK_DONE -> {
                 g.needs.update(NeedsMath::focusDone)
                 val sec = focusCfg(s).workMin * 60
-                log { it.copy(focus = it.focus + 1, focusSec = it.focusSec + sec) }
+                val tag = f.tag
+                log { it.copy(focus = it.focus + 1, focusSec = it.focusSec + sec, focusTags = if (tag.isEmpty()) it.focusTags else DiaryMath.bump(it.focusTags, tag, sec)) }
                 react(Triggers.FOCUS_DONE)
                 if (s.sounds) g.sound.chime()
                 if (s.haptics) g.sound.buzz()
@@ -249,6 +290,10 @@ class BuddyEngine(private val g: Graph) {
         }
 
         checkLevel()
+        if (nowMs - lastHabitCheck >= 30_000) {
+            lastHabitCheck = nowMs
+            checkHabits(nowMs)
+        }
 
         g.client.setTopics(buildSet {
             add(Topic.TEMPS)
@@ -344,7 +389,8 @@ class BuddyEngine(private val g: Graph) {
             return
         }
         if (level > lastLevel) {
-            val unlocked = Skins.newlyUnlocked(g.skins.value, lastLevel, level)
+            val unlocked = Skins.newlyUnlocked(g.skins.value, lastLevel, level) +
+                Room.newlyUnlocked(lastLevel, level) + Snacks.newlyUnlocked(lastLevel, level)
             lastLevel = level
             if (unlocked.isNotEmpty()) react(Triggers.UNLOCK, mapOf("item" to unlocked.joinToString(", ")))
             else react(Triggers.LEVEL_UP, mapOf("level" to level.toString()))
@@ -361,11 +407,24 @@ class BuddyEngine(private val g: Graph) {
 
     // ------------------------------------------------------------------ reactions & input
     fun react(trigger: String, vars: Map<String, String> = emptyMap()) {
-        val s = g.settings.value
-        if (director.react(g.brain.value, trigger, vars + ("name" to s.name), System.currentTimeMillis())) {
+        val now = LocalDateTime.now()
+        if (director.react(g.brain.value, trigger, baseVars(now) + vars, System.currentTimeMillis(), moment(now))) {
             refresh()
             speak(_ui.value)
+            BODY[trigger]?.let { play(ActRequest(it)) }
         }
+    }
+
+    /** The bunny says what it's doing by itself ("*washes face*"), without changing its mood. */
+    fun narrate(act: IdleAnim) {
+        if (!g.visible || Random.nextFloat() > 0.75f) return
+        val now = LocalDateTime.now()
+        if (director.narrate(g.brain.value, act.name.lowercase(), baseVars(now), System.currentTimeMillis(), act.durationMs.coerceIn(2500, 5000))) refresh()
+    }
+
+    /** The bunny did something worth a diary line (a binky you got to see). */
+    fun sawAct(act: IdleAnim) {
+        if (act == IdleAnim.BINKY) log { it.copy(binkies = it.binkies + 1) }
     }
 
     /** New name: saved, and the buddy reacts to it (and says it). */
@@ -413,24 +472,103 @@ class BuddyEngine(private val g: Graph) {
         lastTouchMs = System.currentTimeMillis()
     }
 
-    fun pet(zone: PetZone?) {
+    /** A tap on the bunny. [act] is how its body answered (from [TouchBrain]): a flop gets its own line. */
+    fun pet(zone: PetZone?, act: IdleAnim? = null) {
         val now = System.currentTimeMillis()
         lastTouchMs = now
         g.needs.update { NeedsMath.pet(it, now) }
-        react(zone?.trigger ?: Triggers.PET)
-        log { it.copy(pets = it.pets + 1) }
+        react(if (zone != null && act != null) TouchBrain.trigger(zone, act) else zone?.trigger ?: Triggers.PET)
+        log { it.copy(pets = it.pets + 1, flops = it.flops + if (act == IdleAnim.FLOP) 1 else 0) }
         val s = g.settings.value
         if (s.sounds && !s.babble) g.sound.boop() // with the voice on, it "talks" instead of booping
-        if (s.haptics) if (zone == PetZone.CHEEK) g.sound.purr() else g.sound.tap()
+        if (s.haptics) when (act) {
+            IdleAnim.BLISS, IdleAnim.CHIN, IdleAnim.FLOP -> g.sound.purr() // a soft tooth purr
+            else -> g.sound.tap()
+        }
         checkLevel()
     }
 
-    fun feed() {
-        g.needs.update(NeedsMath::feed)
-        react(Triggers.FED)
-        log { it.copy(feeds = it.feeds + 1) }
+    /** Stroking (a finger dragged across the bunny). Counts as a pet every 1.5 s; speaks now and then. */
+    fun stroke(dtMs: Long, act: IdleAnim) {
+        val now = System.currentTimeMillis()
+        lastTouchMs = now
+        strokeCarryMs += dtMs.coerceIn(0, 200)
+        if (strokeCarryMs >= 1500) {
+            strokeCarryMs = 0
+            g.needs.update { NeedsMath.pet(it, now) }
+            log { it.copy(pets = it.pets + 1) }
+            checkLevel()
+        }
+        val s = g.settings.value
+        if (act == IdleAnim.FLOP) {
+            react(Triggers.FLOP)
+            log { it.copy(flops = it.flops + 1) }
+            if (s.haptics) g.sound.purr()
+        } else if (now - lastStrokeLineMs > 3500 && director.reacting == null) {
+            lastStrokeLineMs = now
+            react(Triggers.STROKE)
+            if (s.haptics) g.sound.purr()
+        }
+    }
+
+    /** Offers a snack. The bunny may love it, find it "meh", be too full, or say no to a 4th treat today. */
+    fun feed(snackId: String): FeedOutcome {
+        val snack = Snacks.byId(snackId) ?: return FeedOutcome.LOCKED
+        val r = Feeding.feed(g.needs.value, g.pantry.value, snack, today())
+        g.pantry.update { r.pantry }
+        if (r.ate) {
+            g.needs.update { r.needs }
+            log { it.copy(feeds = it.feeds + 1, snacks = DiaryMath.bump(it.snacks, snack.id)) }
+            val fav = r.outcome == FeedOutcome.FAVOURITE || r.outcome == FeedOutcome.FOUND_FAVOURITE
+            if (fav) play(ActRequest(IdleAnim.MUNCH, snack.id), ActRequest(IdleAnim.BINKY)) else play(ActRequest(IdleAnim.MUNCH, snack.id))
+        }
+        react(r.outcome.trigger, mapOf("snack" to snack.name.lowercase()))
         if (g.settings.value.sounds) g.sound.boop()
         checkLevel()
+        return r.outcome
+    }
+
+    // ------------------------------------------------------------------ habits
+    private fun habitQuiet(): Boolean =
+        (_focus.value.phase == FocusPhase.WORK && _focus.value.running) || _mode.value == Mode.MEETING || _mode.value == Mode.BEDSIDE
+
+    /** Reminds you about water / stretching / a walk when one is due (in the app, or as a notification). */
+    fun checkHabits(nowMs: Long) {
+        val s = g.settings.value
+        if (!s.habits) return
+        val now = LocalDateTime.now()
+        g.habits.update { Habits.rollDay(it, today()) }
+        val cfg = s.habitsConfig()
+        val dayStart = now.toLocalDate().atTime(cfg.fromHour.coerceIn(0, 23), 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val h = Habits.due(cfg, g.habits.value, nowMs, now.hour, dayStart, habitQuiet()) ?: return
+        g.habits.update { Habits.reminded(it, h, nowMs) }
+        _habit.value = h
+        react(Triggers.habit(h.id), mapOf("count" to g.habits.value.count(h).toString(), "goal" to cfg.plan(h).goal.toString()))
+        if (g.visible) {
+            if (s.sounds) g.sound.boop()
+        } else {
+            HabitNotifier.show(g.app, h, "${h.emoji} ${s.name}", _ui.value.frame.line)
+        }
+    }
+
+    fun habitDone(h: Habit) {
+        val now = System.currentTimeMillis()
+        g.habits.update { Habits.done(it, h, now, today()) }
+        _habit.value = null
+        runCatching { HabitNotifier.cancel(g.app) }
+        log { it.copy(habits = DiaryMath.bump(it.habits, h.id)) }
+        g.needs.update { NeedsMath.addXp(it, 2) }
+        val goal = g.settings.value.habitsConfig().plan(h).goal
+        val count = g.habits.value.count(h)
+        react(if (count == goal) Triggers.GOAL_DONE else Triggers.HABIT_DONE,
+            mapOf("habit" to "${h.emoji} ${h.label}", "count" to count.toString(), "goal" to goal.toString()))
+        checkLevel()
+    }
+
+    fun habitSnooze(h: Habit) {
+        g.habits.update { Habits.snooze(it, h, System.currentTimeMillis()) }
+        _habit.value = null
+        runCatching { HabitNotifier.cancel(g.app) }
     }
 
     fun alarm() = react(Triggers.ALARM)
@@ -462,10 +600,51 @@ class BuddyEngine(private val g: Graph) {
         else if (!docked && modeAuto && _mode.value == Mode.DESK) setMode(Mode.HOME)
     }
 
-    fun focusStart() { _focus.value = Focus.start(_focus.value, focusCfg(g.settings.value), System.currentTimeMillis(), today()) }
+    fun focusStart() {
+        _focus.value = Focus.start(_focus.value, focusCfg(g.settings.value), System.currentTimeMillis(), today(), tag = g.settings.value.focusTag)
+    }
+
+    /** What this focus is for. Changing it mid-session moves the whole session to the new tag. */
+    fun setFocusTag(tag: String) {
+        g.settings.update { it.copy(focusTag = tag) }
+        _focus.value = _focus.value.copy(tag = tag)
+    }
+
+    /** A work session cut short: its minutes (5 or more) still go in the diary under its tag. */
+    private fun logPartialFocus() {
+        val st = _focus.value
+        val ms = Focus.workedMs(st, focusCfg(g.settings.value), System.currentTimeMillis())
+        if (ms < Focus.PARTIAL_MIN_MS) return
+        val sec = (ms / 1000).toInt()
+        val tag = st.tag
+        log { it.copy(focusSec = it.focusSec + sec, focusTags = if (tag.isEmpty()) it.focusTags else DiaryMath.bump(it.focusTags, tag, sec)) }
+        react(Triggers.FOCUS_LOGGED, mapOf("minutes" to DiaryStats.duration(sec), "tag" to tag.ifEmpty { "focus" }))
+    }
     fun focusPause() { _focus.value = Focus.pause(_focus.value, System.currentTimeMillis()) }
     fun focusResume() { _focus.value = Focus.resume(_focus.value, System.currentTimeMillis()) }
-    fun focusSkip() { _focus.value = Focus.skip(_focus.value, focusCfg(g.settings.value), System.currentTimeMillis()) }
-    fun focusStop() { _focus.value = Focus.stop(_focus.value) }
+    fun focusSkip() {
+        logPartialFocus()
+        _focus.value = Focus.skip(_focus.value, focusCfg(g.settings.value), System.currentTimeMillis())
+    }
+
+    fun focusStop() {
+        logPartialFocus()
+        _focus.value = Focus.stop(_focus.value)
+    }
     fun focusConfig(): FocusConfig = focusCfg(g.settings.value)
+
+    companion object {
+        /** What the bunny does with its body when something happens. */
+        private val BODY: Map<String, IdleAnim> = mapOf(
+            Triggers.MISSED_YOU to IdleAnim.BINKY, Triggers.LEVEL_UP to IdleAnim.BINKY, Triggers.UNLOCK to IdleAnim.BINKY,
+            Triggers.FOCUS_DONE to IdleAnim.BINKY, Triggers.GOAL_DONE to IdleAnim.BINKY, Triggers.RENAMED to IdleAnim.BINKY,
+            "build_pass" to IdleAnim.BINKY, "test_pass" to IdleAnim.BINKY, "task_done" to IdleAnim.WIGGLE,
+            "build_fail" to IdleAnim.THUMP, "test_fail" to IdleAnim.THUMP, Triggers.ALARM to IdleAnim.THUMP,
+            Triggers.NOTIFICATION to IdleAnim.PERISCOPE, Triggers.CALENDAR to IdleAnim.PERISCOPE, "ping" to IdleAnim.PERISCOPE,
+            Triggers.DOWNLOAD to IdleAnim.SNIFF, Triggers.PLUGGED to IdleAnim.SNIFF, Triggers.MORNING to IdleAnim.STRETCH,
+            Triggers.HELLO to IdleAnim.WIGGLE, Triggers.FULL to IdleAnim.EAR_SHAKE, Triggers.TREAT_LIMIT to IdleAnim.EAR_SHAKE,
+            "habit_water" to IdleAnim.NUDGE, "habit_stretch" to IdleAnim.STRETCH, "habit_walk" to IdleAnim.NUDGE,
+            Triggers.HABIT_DONE to IdleAnim.WIGGLE, Triggers.FOCUS_LOGGED to IdleAnim.WIGGLE,
+        )
+    }
 }

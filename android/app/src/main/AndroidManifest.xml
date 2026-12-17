@@ -85,6 +85,22 @@
             </intent-filter>
         </service>
 
+        <!-- The "Done" / "In 15 min" buttons on habit reminders. -->
+        <receiver
+            android:name=".service.HabitReceiver"
+            android:exported="false" />
+
+        <!-- Shares the weekly recap image you made (only files in cache/shared). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
         <receiver
             android:name=".widget.BuddyWidgetReceiver"
             android:exported="true"

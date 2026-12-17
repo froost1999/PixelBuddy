@@ -111,6 +111,11 @@ data class BuddyLog(
     val seen: Activity = Activity(),               // PC activity seen live (used if the PC has no diary)
     val seenSongs: List<String> = emptyList(),
     val recapped: Boolean = false,                 // the evening "look what we did" line was shown
+    val focusTags: Map<String, Int> = emptyMap(),  // focus seconds per tag ("📚 Study")
+    val snacks: Map<String, Int> = emptyMap(),     // snack id -> times eaten
+    val habits: Map<String, Int> = emptyMap(),     // water / stretch / walk -> times done
+    val binkies: Int = 0,                          // happy jumps you saw
+    val flops: Int = 0,                            // trust flops you got
 ) {
     val xpGained: Int get() = if (xpStart != null && xpEnd != null) (xpEnd - xpStart).coerceAtLeast(0) else 0
 
@@ -127,6 +132,10 @@ data class BuddyLog(
         put("seen", seen.toJson())
         putJsonArray("seenSongs") { seenSongs.forEach { add(it) } }
         put("recapped", recapped)
+        putJsonObject("focusTags") { focusTags.forEach { (k, v) -> put(k, v) } }
+        putJsonObject("snacks") { snacks.forEach { (k, v) -> put(k, v) } }
+        putJsonObject("habits") { habits.forEach { (k, v) -> put(k, v) } }
+        put("binkies", binkies); put("flops", flops)
     }.toString()
 
     companion object {
@@ -152,6 +161,11 @@ data class BuddyLog(
                 seen = o.obj("seen")?.let { Activity.fromJson(it) } ?: Activity(),
                 seenSongs = o.arr("seenSongs")?.strings().orEmpty(),
                 recapped = o.bool("recapped") ?: false,
+                focusTags = ints(o.obj("focusTags")).filterValues { it > 0 }.mapKeys { it.key.take(40) },
+                snacks = ints(o.obj("snacks")).filterValues { it > 0 },
+                habits = ints(o.obj("habits")).filterValues { it > 0 },
+                binkies = (o.int("binkies") ?: 0).coerceAtLeast(0),
+                flops = (o.int("flops") ?: 0).coerceAtLeast(0),
             )
         }
     }
@@ -161,7 +175,8 @@ data class BuddyLog(
 data class DayView(val date: String, val pc: Activity?, val buddy: BuddyLog?) {
     val activity: Activity get() = pc ?: buddy?.seen ?: Activity()
     val fromPc: Boolean get() = pc != null
-    val hasAnything: Boolean get() = activity.activeSec > 0 || (buddy?.let { it.moods.isNotEmpty() || it.pets > 0 || it.myMood != null } ?: false)
+    val hasAnything: Boolean get() = activity.activeSec > 0 ||
+        (buddy?.let { it.moods.isNotEmpty() || it.pets > 0 || it.myMood != null || it.habits.isNotEmpty() || it.focusSec > 0 } ?: false)
 }
 
 /** Reads the `diary/days` payload into (date, activity) pairs. */

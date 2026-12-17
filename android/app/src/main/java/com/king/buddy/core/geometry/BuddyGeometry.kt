@@ -26,9 +26,15 @@ data class Geo(val cx: Float, val top: Float, val bw: Float, val bh: Float, val 
     val earY get() = top + bh * 0.13f
     val earLen get() = bh * 0.62f
     val earW get() = bw * 0.25f
+    val tail get() = Pair(right - bw * 0.03f, bottom - bh * 0.2f)
+
+    /** The same bunny moved sideways (it hops around its room). */
+    fun shifted(dx: Float) = if (dx == 0f) this else copy(cx = cx + dx)
 }
 
-enum class PetZone(val trigger: String) { HEAD("pet_head"), EARS("pet_ears"), CHEEK("pet_cheek"), BELLY("pet_belly") }
+enum class PetZone(val trigger: String) {
+    HEAD("pet_head"), EARS("pet_ears"), CHEEK("pet_cheek"), BELLY("pet_belly"), NOSE("pet_nose"), TAIL("pet_tail"),
+}
 
 object BuddyGeometry {
     fun layout(width: Float, height: Float, scale: Float = 1f): Geo {
@@ -40,6 +46,9 @@ object BuddyGeometry {
 
     /** Which part of the bunny is at (x, y), or null if you tapped next to it. */
     fun zoneAt(g: Geo, x: Float, y: Float): PetZone? {
+        val (tx, ty) = g.tail
+        val tr = g.bw * 0.11f
+        if ((x - tx) * (x - tx) + (y - ty) * (y - ty) <= tr * tr && x > g.right - g.bw * 0.08f) return PetZone.TAIL
         for (side in floatArrayOf(-1f, 1f)) {
             val ex = g.earX(side)
             if (y in (g.top - g.earLen * 0.85f)..(g.top + g.bh * 0.06f) && abs(x - ex) <= g.earW * 0.9f) return PetZone.EARS
@@ -52,6 +61,8 @@ object BuddyGeometry {
             val r = g.bw * 0.1f
             if (dx * dx + dy * dy <= r * r) return PetZone.CHEEK
         }
+        val nr = g.bw * 0.075f
+        if ((x - g.cx) * (x - g.cx) + (y - g.noseY) * (y - g.noseY) <= nr * nr) return PetZone.NOSE
         if (y >= g.top + g.bh * 0.80f) return PetZone.BELLY
         return PetZone.HEAD
     }

@@ -24,12 +24,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
+/** Where the bunny is in its room this frame: px from the middle, how far through a hop, which way. */
+data class Placement(val x: Float = 0f, val hop: Float = 0f, val dir: Float = 0f)
+
 /**
- * Animates the buddy (blinks, double-blinks, ear twitches, the squash-and-stretch hop when
- * petted, heart bursts) and hands each frame to [drawBuddy], which does all the drawing.
+ * Animates the buddy (blinks, double-blinks, ear twitches, an ear swivelling toward a
+ * sound, the squash-and-stretch hop when petted, heart bursts) and hands each frame to
+ * [drawBuddy], which does all the drawing. [place] is read while drawing, so hopping
+ * around the room only redraws, it doesn't recompose.
  */
 @Composable
-fun Buddy(look: BuddyLook, modifier: Modifier = Modifier) {
+fun Buddy(look: BuddyLook, modifier: Modifier = Modifier, place: (() -> Placement)? = null) {
     val body by animateColorAsState(look.body, tween(600), label = "body")
     val loop = rememberInfiniteTransition(label = "loop")
     val phase by loop.animateFloat(0f, 1f, infiniteRepeatable(tween(2000, easing = LinearEasing)), label = "phase")
@@ -59,6 +64,16 @@ fun Buddy(look: BuddyLook, modifier: Modifier = Modifier) {
             }
         }
     }
+    // rabbits turn one ear toward sounds, like a little radar
+    val listen = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(Random.nextLong(6000, 15000))
+            listen.animateTo(if (Random.nextBoolean()) 1f else -1f, tween(260, easing = FastOutSlowInEasing))
+            delay(Random.nextLong(700, 1600))
+            listen.animateTo(0f, tween(420))
+        }
+    }
     val jump = remember { Animatable(0f) }
     val squash = remember { Animatable(0f) }
     val hearts = remember { Animatable(1f) }
@@ -84,6 +99,7 @@ fun Buddy(look: BuddyLook, modifier: Modifier = Modifier) {
     Canvas(modifier) {
         @Suppress("UNUSED_VARIABLE") val tick = phase // read so the canvas redraws every frame
         val now = System.currentTimeMillis()
+        val p = place?.invoke() ?: Placement()
         drawBuddy(
             look.copy(body = body),
             BuddyAnim(
@@ -95,6 +111,10 @@ fun Buddy(look: BuddyLook, modifier: Modifier = Modifier) {
                 beat = beat,
                 earTwitch = twitch.value,
                 nowMs = now,
+                x = p.x,
+                hop = p.hop,
+                dir = p.dir,
+                listen = listen.value,
             ),
         )
     }

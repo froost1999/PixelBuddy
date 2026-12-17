@@ -17,7 +17,11 @@ import java.util.concurrent.TimeUnit
 class NeedsWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val graph = (applicationContext as BuddyApplication).graphOrNull ?: return Result.success()
-        withContext(Dispatchers.Main) { graph.engine.tickNeeds(System.currentTimeMillis()) }
+        withContext(Dispatchers.Main) {
+            val now = System.currentTimeMillis()
+            graph.engine.tickNeeds(now)
+            graph.engine.checkHabits(now) // habit reminders also come while the app is closed
+        }
         runCatching { BuddyWidget().updateAll(applicationContext) }
         return Result.success()
     }

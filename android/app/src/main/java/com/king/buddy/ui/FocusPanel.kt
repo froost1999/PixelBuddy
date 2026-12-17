@@ -11,8 +11,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -21,6 +30,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -38,15 +48,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.king.buddy.Graph
+import com.king.buddy.core.diary.DiaryStats
 import com.king.buddy.core.focus.Focus
 import com.king.buddy.core.focus.FocusPhase
+import com.king.buddy.core.settings.BuddySettings
 import kotlinx.coroutines.delay
+import java.time.LocalDate
 
-/** The focus timer: a big ring with the time left, and start / pause / skip. */
+/** The focus timer: what it's for (a tag), a big ring with the time left, and start / pause / skip. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FocusPanel(graph: Graph) {
     val state by graph.engine.focus.collectAsState()
+    val settings by graph.settings.state.collectAsState()
+    val version by graph.diary.version.collectAsState()
     val cfg = graph.engine.focusConfig()
+    var editing by remember { mutableStateOf(false) }
+    val tag = if (state.phase != FocusPhase.IDLE && state.tag.isNotEmpty()) state.tag else settings.focusTag
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(state.running) {
         while (state.running) {
@@ -64,6 +82,13 @@ fun FocusPanel(graph: Graph) {
     }
     val ringColor = if (state.phase == FocusPhase.WORK) Color(0xFFB4436C) else Color(0xFF52B788)
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("What are we focusing on?", fontSize = 13.sp, color = InkMuted, modifier = Modifier.fillMaxWidth())
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            settings.focusTags.forEach { t ->
+                FilterChip(selected = t == tag, onClick = { graph.engine.setFocusTag(t) }, label = { Text(t) }, modifier = Modifier.heightIn(min = 48.dp))
+            }
+            AssistChip(onClick = { editing = true }, label = { Text("✏️ Edit") }, modifier = Modifier.heightIn(min = 48.dp))
+        }
         Box(Modifier.size(180.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.size(170.dp)) {
                 val stroke = Stroke(width = 14.dp.toPx(), cap = StrokeCap.Round)
@@ -92,6 +117,53 @@ fun FocusPanel(graph: Graph) {
         }
         Text("Today: ${"🍅".repeat(state.doneToday.coerceAtMost(12))}${if (state.doneToday == 0) "none yet" else ""}",
             fontSize = 13.sp, color = Ink)
-        Hint("The buddy stays quiet while you focus, and gives you a look if a distraction app is in front on your PC.")
+        val byTag = remember(version) { graph.diary.log(LocalDate.now().toString()).focusTags.entries.sortedByDescending { it.value } }
+        if (byTag.isNotEmpty()) Text(byTag.joinToString("  ·  ") { "${it.key} ${DiaryStats.duration(it.value)}" }, fontSize = 13.sp, color = Ink)
+        Hint("The bunny stays quiet while you focus. Stop early after 5+ minutes and those minutes still go in the diary under the tag.")
     }
+    if (editing) TagEditor(graph) { editing = false }
+}
+
+/** Add and remove focus tags ("📚 Study", "🧠 GRE"…). There's always at least one. */
+@Composable
+private fun TagEditor(graph: Graph, onDone: () -> Unit) {
+    val settings by graph.settings.state.collectAsState()
+    var text by remember { mutableStateOf("") }
+    fun add() {
+        val t = BuddySettings.cleanTag(text) ?: return
+        graph.settings.update { s ->
+            if (t in s.focusTags || s.focusTags.size >= BuddySettings.MAX_TAGS) s else s.copy(focusTags = s.focusTags + t)
+        }
+        text = ""
+    }
+    AlertDialog(
+        onDismissRequest = onDone,
+        confirmButton = { TextButton(onClick = { add(); onDone() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Done") } },
+        title = { Text("Focus tags") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
+                settings.focusTags.forEach { t ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(t, fontSize = 15.sp, color = Ink, modifier = Modifier.weight(1f))
+                        TextButton(
+                            onClick = {
+                                graph.settings.update { s ->
+                                    val left = s.focusTags - t
+                                    if (left.isEmpty()) s else s.copy(focusTags = left, focusTag = if (s.focusTag == t) left.first() else s.focusTag)
+                                }
+                            },
+                            enabled = settings.focusTags.size > 1,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text("Remove") }
+                    }
+                }
+                OutlinedTextField(
+                    value = text, onValueChange = { text = it.take(40) }, singleLine = true,
+                    label = { Text("New tag, e.g. 🧠 GRE") }, modifier = Modifier.fillMaxWidth(),
+                    trailingIcon = { TextButton(onClick = { add() }, enabled = text.isNotBlank()) { Text("Add") } },
+                )
+                Hint("Emoji first looks nice in the diary charts. Up to ${BuddySettings.MAX_TAGS} tags. Old tags stay in the diary.")
+            }
+        },
+    )
 }

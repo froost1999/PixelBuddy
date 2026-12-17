@@ -117,12 +117,12 @@ class BehaviourTest {
     @Test
     fun idleAnimationsOnlyWhenCalmAndUntouched() {
         val d = IdleDirector(Random(1))
-        assertNull(d.update(100_000, 0, calm = false, everySec = 10, hasTail = true))
-        assertNull(d.update(1_000, 0, calm = true, everySec = 10, hasTail = true))
-        val play = d.update(100_000, 0, calm = true, everySec = 10, hasTail = false)
+        assertNull(d.update(100_000, 0, calm = false, everySec = 10))
+        assertNull(d.update(1_000, 0, calm = true, everySec = 10))
+        val play = d.update(100_000, 0, calm = true, everySec = 10)
         assertNotNull(play)
-        assertTrue(play!!.anim != IdleAnim.TAIL)
-        assertNull(d.update(100_500, lastTouchMs = 100_400, calm = true, everySec = 10, hasTail = false))
+        assertFalse(play!!.anim.touch) // touch answers never play on their own
+        assertNull(d.update(100_500, lastTouchMs = 100_400, calm = true, everySec = 10))
     }
 
     // ------------------------------------------------------------ touch zones

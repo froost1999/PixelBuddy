@@ -4,6 +4,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -38,9 +40,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,6 +54,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -62,16 +68,26 @@ import com.king.buddy.Graph
 import com.king.buddy.core.diary.DiaryStats
 import com.king.buddy.core.engine.Lines
 import com.king.buddy.core.geometry.BuddyGeometry
+import com.king.buddy.core.geometry.PetZone
+import com.king.buddy.core.home.Room
+import com.king.buddy.core.idle.IdleAnim
 import com.king.buddy.core.idle.IdleDirector
+import com.king.buddy.core.idle.IdleMood
 import com.king.buddy.core.idle.IdlePlay
-import com.king.buddy.core.needs.NeedsMath
+import com.king.buddy.core.idle.TouchBrain
+import com.king.buddy.core.idle.Wander
 import com.king.buddy.core.settings.Mode
+import com.king.buddy.engine.ActRequest
 import com.king.buddy.engine.BuddyUi
 import com.king.buddy.net.Link
 import com.king.buddy.ui.draw.BuddyLook
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlin.math.roundToInt
+import kotlin.random.Random
 
 /** The rail's destinations. The four "buddy" ones also switch the engine's mode. */
 private enum class Dest(val label: String, val icon: String) {
@@ -214,32 +230,36 @@ private fun BuddyHome(graph: Graph, ui: BuddyUi, mode: Mode, onDiary: () -> Unit
     }
 }
 
+/** Share of the stage the bunny's own area takes (the room's furniture is laid out to match). */
+const val ROOM_COL = 0.62f
+
 /**
- * The bunny's stage: the bunny on the left at full height, and a column on the right with
- * its name, the connection, what it's saying, and its needs. The background takes on the
- * colour of the mood.
+ * The bunny's stage: its little room, the bunny on the left (hopping around), and a column
+ * on the right with its name, the connection, what it's saying, and a habit reminder with
+ * Done / Later when one is due.
  */
 @Composable
 private fun Stage(graph: Graph, ui: BuddyUi, modifier: Modifier) {
     val settings by graph.settings.state.collectAsState()
+    val pending by graph.engine.pendingHabit.collectAsState()
     val moodColor by animateColorAsState(Color(ui.frame.mood.color), tween(700), label = "mood")
     Surface(modifier, shape = RoundedCornerShape(28.dp), color = Color.White, shadowElevation = 1.dp) {
-        Row(
-            Modifier
-                .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(moodColor.copy(alpha = 0.42f), Color(0xFFFFF7F1)))),
-        ) {
-            BuddyView(graph, ui, Modifier.weight(0.6f).fillMaxHeight(), scale = 1.2f)
-            Column(
-                Modifier.weight(0.4f).fillMaxHeight().padding(top = Space.m, end = Space.m, bottom = Space.m),
-                verticalArrangement = Arrangement.spacedBy(Space.s),
-            ) {
-                Pill("🐾 ${settings.name} · Lv ${ui.needs.level}")
-                ConnectionPill(ui)
-                Spacer(Modifier.weight(1f))
-                Bubble(ui.frame.line)
-                Spacer(Modifier.weight(1f))
-                Needs(graph, ui)
+        Box(Modifier.fillMaxSize()) {
+            if (settings.room) RoomBackdrop(ui, settings, Modifier.matchParentSize())
+            else Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(moodColor.copy(alpha = 0.42f), Color(0xFFFFF7F1)))))
+            Row(Modifier.fillMaxSize()) {
+                BuddyView(graph, ui, Modifier.weight(ROOM_COL).fillMaxHeight(), scale = 0.92f, wander = true)
+                Column(
+                    Modifier.weight(1f - ROOM_COL).fillMaxHeight().padding(top = Space.m, end = Space.m, bottom = Space.m),
+                    verticalArrangement = Arrangement.spacedBy(Space.s),
+                ) {
+                    Pill("🐾 ${settings.name} · Lv ${ui.needs.level}")
+                    ConnectionPill(ui)
+                    Spacer(Modifier.weight(1f))
+                    Bubble(ui.frame.line)
+                    Spacer(Modifier.weight(1f))
+                    pending?.let { HabitBanner(graph, it) }
+                }
             }
         }
     }
@@ -266,46 +286,20 @@ fun Bubble(text: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** Energy, tummy and love as three slim meters, with the Feed button. */
-@Composable
-private fun Needs(graph: Graph, ui: BuddyUi) {
-    val n = ui.needs
-    Surface(shape = RoundedCornerShape(20.dp), color = Color.White.copy(alpha = 0.85f)) {
-        Column(Modifier.padding(Space.m), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Meter("⚡", "Energy", n.energy)
-            Meter("🥕", "Tummy", 100f - n.hunger)
-            Meter("💖", "Love", n.happiness)
-            LinearProgressIndicator(progress = { NeedsMath.levelProgress(n.xp) }, modifier = Modifier.fillMaxWidth().height(3.dp),
-                color = Pink, trackColor = Blush)
-            FilledTonalButton(onClick = { graph.engine.feed() }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("🥕 Feed") }
-        }
-    }
-}
-
-@Composable
-private fun Meter(icon: String, label: String, value: Float) {
-    val v = value.coerceIn(0f, 100f)
-    Row(
-        Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = "$label ${v.roundToInt()} percent" },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(icon, fontSize = 13.sp, modifier = Modifier.width(22.dp))
-        LinearProgressIndicator(progress = { v / 100f }, modifier = Modifier.weight(1f).height(6.dp),
-            color = if (v < 25f) Pink else Rose, trackColor = Blush)
-    }
-}
-
 @Composable
 private fun HomeSide(graph: Graph, ui: BuddyUi, onDiary: () -> Unit) {
     val version by graph.diary.version.collectAsState()
     val today = remember(version) { graph.diary.view(LocalDate.now().toString()) }
+    CareCard(graph, ui)
+    HabitsCard(graph)
     Card(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SectionTitle("Today together", Modifier.weight(1f))
             TextButton(onClick = onDiary, modifier = Modifier.heightIn(min = 48.dp)) { Text("Diary →") }
         }
+        val focus = today.buddy?.focusSec ?: 0
         Text(
-            "⏱ ${DiaryStats.duration(today.activity.activeSec)} at the PC  ·  🍅 ${today.buddy?.focus ?: 0} focus  ·  🫶 ${today.buddy?.pets ?: 0} pets",
+            "⏱ ${DiaryStats.duration(today.activity.activeSec)} at the PC  ·  🍅 ${if (focus > 0) DiaryStats.duration(focus) else "no"} focus  ·  🫶 ${today.buddy?.pets ?: 0} pets",
             fontSize = 14.sp, color = Ink,
         )
     }
@@ -348,23 +342,41 @@ private fun PcTools(graph: Graph, ui: BuddyUi, mode: Mode, onPcMode: (Mode) -> U
 }
 
 // ====================================================================== the bunny itself
-/** Idle behaviours (yawn, stretch, wiggle, doze) chosen while nobody is touching the bunny. */
+/**
+ * Idle behaviours (grooming, a loaf, a binky, standing up to look around…) chosen while
+ * nobody is touching the bunny, weighted by how it feels. [narrate]: say what it's doing.
+ */
 @Composable
-fun rememberIdle(graph: Graph, ui: BuddyUi): IdlePlay? {
+fun rememberIdle(graph: Graph, ui: BuddyUi, enabled: Boolean = true, narrate: Boolean = false): IdlePlay? {
     val director = remember { IdleDirector() }
     var play by remember { mutableStateOf<IdlePlay?>(null) }
-    val calm = ui.frame.mood.calm && ui.frame.reaction == null
-    LaunchedEffect(calm, ui.species.tail) {
+    val calm = enabled && ui.frame.mood.calm && ui.frame.reaction == null
+    val needs by rememberUpdatedState(ui.needs)
+    LaunchedEffect(calm) {
         while (true) {
+            val now = System.currentTimeMillis()
             val every = graph.brain.value.personality(graph.settings.value.personality).idleEverySec
-            play = director.update(System.currentTimeMillis(), graph.engine.lastTouchMs, calm, every, ui.species.tail != "none")
+            val hour = LocalTime.now().hour
+            val last = graph.engine.lastTouchMs
+            val mood = IdleMood(
+                sleepy = needs.energy < 30f || hour >= 23 || hour < 6,
+                happy = needs.happiness >= 75f,
+                untouchedMs = if (last == 0L) 0L else now - last,
+            )
+            val next = director.update(now, last, calm, every, mood)
+            if (next != null && next !== play && narrate) graph.engine.narrate(next.anim)
+            play = next
             delay(250)
         }
     }
     return play
 }
 
-/** The interactive bunny: tap to pet (head, ears, cheeks, tummy), drag to make it look at your finger. */
+/**
+ * The interactive bunny. Tap a spot (head, ears, cheeks, nose, tummy, tail) and it answers
+ * like a rabbit would; drag across its head to stroke it; drag next to it and it watches your
+ * finger. With [wander] it hops around its room by itself, and comes over when you tap the floor.
+ */
 @Composable
 fun BuddyView(
     graph: Graph,
@@ -372,14 +384,76 @@ fun BuddyView(
     modifier: Modifier = Modifier,
     interactive: Boolean = true,
     scale: Float = 1f,
+    wander: Boolean = false,
 ) {
     val settings by graph.settings.state.collectAsState()
     val cursor by graph.client.cursor.collectAsState()
     val tilt by graph.sensors.tilt.collectAsState()
     val audio by graph.client.audio.collectAsState()
+    val current by rememberUpdatedState(ui)
     var touchLook by remember { mutableStateOf<Offset?>(null) }
     var petTick by remember { mutableIntStateOf(0) }
-    val idle = rememberIdle(graph, ui)
+    val touchBrain = remember { TouchBrain() }
+    var act by remember { mutableStateOf<IdlePlay?>(null) } // touch answers and body language for events
+    val queue = remember { ArrayDeque<ActRequest>() }
+    val idle = rememberIdle(graph, ui, enabled = act == null, narrate = wander)
+    val scope = rememberCoroutineScope()
+    // hopping around the room
+    val posX = remember { Animatable(0f) }  // -1 (far left) .. +1 (far right)
+    val hop = remember { Animatable(0f) }
+    var dir by remember { mutableFloatStateOf(0f) }
+    var range by remember { mutableFloatStateOf(0f) } // px that posX = 1 means
+    var hopping by remember { mutableStateOf(false) }
+
+    fun start(a: IdleAnim, snack: String? = null) {
+        act = IdlePlay(a, System.currentTimeMillis(), snack)
+        if (a == IdleAnim.BINKY && wander) graph.engine.sawAct(a)
+    }
+    suspend fun hopTo(target: Float) {
+        if (hopping || range <= 0f) return
+        hopping = true
+        val from = posX.value
+        val steps = Wander.hops(target - from)
+        dir = if (target > from) 1f else -1f
+        for (i in 1..steps) {
+            val to = from + (target - from) * i / steps
+            hop.snapTo(0f)
+            coroutineScope {
+                launch { posX.animateTo(to, tween(380, easing = LinearEasing)) }
+                hop.animateTo(1f, tween(380, easing = LinearEasing))
+            }
+            hop.snapTo(0f)
+            delay(120)
+        }
+        dir = 0f
+        hopping = false
+    }
+
+    if (interactive) {
+        // body language the engine asks for (munching a snack, a binky for good news…), one after another
+        LaunchedEffect(Unit) {
+            graph.engine.acts.collect {
+                queue.addAll(it)
+                while (queue.size > 3) queue.removeFirst() // a burst of pings shouldn't queue a minute of periscoping
+            }
+        }
+        LaunchedEffect(Unit) {
+            while (true) {
+                val now = System.currentTimeMillis()
+                act?.let { if (it.done(now)) act = null }
+                if (act == null && !hopping && queue.isNotEmpty()) queue.removeFirst().let { start(it.anim, it.snack) }
+                delay(80)
+            }
+        }
+    }
+    if (wander) LaunchedEffect(Unit) {
+        while (true) {
+            delay(Random.nextLong(9_000, 22_000))
+            val u = current
+            val free = act == null && touchLook == null && u.mode == Mode.HOME && u.frame.mood.eyes != "sleepy" && u.frame.mood.motion != "hide"
+            if (free) hopTo(Wander.next(posX.value, Random))
+        }
+    }
 
     val pcGaze = cursor?.takeIf { settings.eyesFollowCursor && ui.online }?.let { Offset(it.x, it.y) }
     val gaze = touchLook ?: pcGaze ?: if (settings.tiltEyes) Offset(tilt, 0f) else Offset.Zero
@@ -392,33 +466,65 @@ fun BuddyView(
         beat = if (settings.beatSync) audio else 0f,
         gaze = gaze,
         petTick = petTick,
-        idle = idle,
+        idle = act ?: idle,
         scale = scale,
         aura = Color(ui.frame.mood.color),
+        cushion = settings.room && "bed" in Room.shown(ui.needs.level, settings.roomHidden),
     )
-    var m = modifier.semantics { contentDescription = "${settings.name}, feeling ${ui.frame.mood.id}. Tap to pet." }
+    var m = modifier
+        .onSizeChanged { sz ->
+            val g = BuddyGeometry.layout(sz.width.toFloat(), sz.height.toFloat(), scale)
+            range = if (wander) ((sz.width - g.bw * 1.12f) / 2f).coerceAtLeast(0f) else 0f
+        }
+        .semantics { contentDescription = "${settings.name}, feeling ${ui.frame.mood.id}. Tap to pet, drag across its head to stroke it." }
     if (interactive) {
+        fun geo(w: Int, h: Int) = BuddyGeometry.layout(w.toFloat(), h.toFloat(), scale).shifted(posX.value * range)
         m = m.pointerInput(Unit) {
             detectTapGestures(onTap = { pos ->
-                val geo = BuddyGeometry.layout(size.width.toFloat(), size.height.toFloat(), scale)
-                val zone = BuddyGeometry.zoneAt(geo, pos.x, pos.y)
+                val zone = BuddyGeometry.zoneAt(geo(size.width, size.height), pos.x, pos.y)
                 if (zone != null) {
-                    petTick += 1
-                    graph.engine.pet(zone)
+                    val a = touchBrain.tap(zone, System.currentTimeMillis(), current.needs.happiness)
+                    start(a)
+                    if (a in setOf(IdleAnim.BLISS, IdleAnim.CHIN, IdleAnim.FLOP, IdleAnim.EARS_DOWN, IdleAnim.WIGGLE)) petTick += 1
+                    graph.engine.pet(zone, a)
+                } else if (wander && range > 0f) {
+                    graph.engine.touched()
+                    val target = ((pos.x - size.width / 2f) / range).coerceIn(-1f, 1f)
+                    if (kotlin.math.abs(target - posX.value) > 0.15f) scope.launch { hopTo(target) } // "come here!"
                 } else {
                     graph.engine.touched()
                 }
             })
         }.pointerInput(Unit) {
+            var stroking = false
+            var lastMs = 0L
             detectDragGestures(
-                onDragStart = { touchLook = norm(it, size); graph.engine.touched() },
-                onDrag = { change, _ -> touchLook = norm(change.position, size) },
-                onDragEnd = { touchLook = null },
-                onDragCancel = { touchLook = null },
+                onDragStart = { pos ->
+                    val zone = BuddyGeometry.zoneAt(geo(size.width, size.height), pos.x, pos.y)
+                    stroking = zone == PetZone.HEAD || zone == PetZone.EARS || zone == PetZone.CHEEK
+                    lastMs = System.currentTimeMillis()
+                    if (!stroking) touchLook = norm(pos, size)
+                    graph.engine.touched()
+                },
+                onDrag = { change, _ ->
+                    if (stroking) {
+                        val now = System.currentTimeMillis()
+                        val a = touchBrain.stroke(now - lastMs)
+                        val playing = act
+                        if (a == IdleAnim.FLOP) start(IdleAnim.FLOP)
+                        else if (playing == null || (playing.anim != IdleAnim.FLOP && playing.progress(now) > 0.6f)) start(IdleAnim.BLISS)
+                        graph.engine.stroke(now - lastMs, a)
+                        lastMs = now
+                    } else {
+                        touchLook = norm(change.position, size)
+                    }
+                },
+                onDragEnd = { if (stroking) touchBrain.strokeEnded(); stroking = false; touchLook = null },
+                onDragCancel = { if (stroking) touchBrain.strokeEnded(); stroking = false; touchLook = null },
             )
         }
     }
-    Buddy(look, m)
+    Buddy(look, m, place = { Placement(posX.value * range, hop.value, dir) })
 }
 
 private fun norm(p: Offset, s: IntSize): Offset {

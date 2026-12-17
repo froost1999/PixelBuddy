@@ -51,16 +51,21 @@ import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.king.buddy.Graph
+import com.king.buddy.core.care.Snacks
+import com.king.buddy.core.habits.Habit
+import com.king.buddy.core.home.Room
 import com.king.buddy.core.needs.NeedsMath
 import com.king.buddy.core.settings.Names
 import com.king.buddy.core.skins.Skins
 import com.king.buddy.service.BuddyService
+import com.king.buddy.service.HabitNotifier
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
 private enum class Section(val icon: String, val label: String) {
-    BUDDY("🐰", "Your bunny"), LEVEL("⭐", "Level & needs"), PCS("💻", "PCs"), REACTIONS("✨", "Reactions"),
+    BUDDY("🐰", "Your bunny"), HOME("🏡", "Room & snacks"), LEVEL("⭐", "Level & needs"), HABITS("💧", "Habits"),
+    PCS("💻", "PCs"), REACTIONS("✨", "Reactions"),
     WELLNESS("🌿", "Wellness & focus"), WEATHER("🌦️", "Weather"), SMART("🔍", "Smart mode"), RULES("🧩", "Mood rules & skins"), ABOUT("ℹ️", "About"),
 }
 
@@ -105,7 +110,9 @@ fun SettingsScreen(graph: Graph, onPair: () -> Unit, onRules: () -> Unit) {
                 SectionTitle("${current.icon}  ${current.label}")
                 when (current) {
                     Section.BUDDY -> BuddySection(graph)
+                    Section.HOME -> HomeSection(graph)
                     Section.LEVEL -> LevelSection(graph)
+                    Section.HABITS -> HabitsSection(graph)
                     Section.PCS -> PcSection(graph, onPair)
                     Section.REACTIONS -> ReactionsSection(graph)
                     Section.WELLNESS -> WellnessSection(graph)
@@ -167,11 +174,87 @@ private fun ColumnScope.LevelSection(graph: Graph) {
     val level = needs.level
     Text("Level $level", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
     LinearProgressIndicator(progress = { NeedsMath.levelProgress(needs.xp) }, modifier = Modifier.fillMaxWidth(), color = Pink, trackColor = Blush)
-    Hint("${needs.xp} XP · next level at ${NeedsMath.xpForLevel(level + 1)} XP. Pets, feeding and focus sessions give XP.")
+    Hint("${needs.xp} XP · next level at ${NeedsMath.xpForLevel(level + 1)} XP. Pets, snacks, habits and focus sessions give XP.")
     StatBar("⚡ Energy", needs.energy)
     StatBar("🥕 Tummy", 100f - needs.hunger)
     StatBar("💖 Love", needs.happiness)
-    FilledTonalButton(onClick = { graph.engine.feed() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("🥕 Feed ${s.name}") }
+    FilledTonalButton(onClick = { graph.engine.feed("hay") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("🌾 Give ${s.name} some hay") }
+    Hint("More snacks are on the home screen. Love drops if ${s.name} is ignored for long, so pet and feed it now and then.")
+}
+
+@Composable
+private fun ColumnScope.HomeSection(graph: Graph) {
+    val s by graph.settings.state.collectAsState()
+    val needs by graph.needs.state.collectAsState()
+    val pantry by graph.pantry.state.collectAsState()
+    val level = needs.level
+    ToggleRow("Show the room", "${s.name}'s little room behind it on the home screen, with the real sky in the window", s.room) { v ->
+        graph.settings.update { it.copy(room = v) }
+    }
+    Text("Wallpaper", color = Ink, fontWeight = FontWeight.Medium)
+    ChipRow(Room.WALLS.map { (id, v) -> id to v.first }, s.wall) { id -> graph.settings.update { it.copy(wall = id) } }
+    Text("Furniture", color = Ink, fontWeight = FontWeight.Medium)
+    Room.ITEMS.forEach { item ->
+        val unlocked = level >= item.unlock
+        ToggleRow(
+            "${item.emoji} ${item.name}",
+            if (unlocked) null else "Unlocks at level ${item.unlock}",
+            unlocked && item.id !in s.roomHidden,
+            enabled = unlocked && s.room,
+        ) { on -> graph.settings.update { it.copy(roomHidden = if (on) it.roomHidden - item.id else it.roomHidden + item.id) } }
+    }
+    Text("Snacks", color = Ink, fontWeight = FontWeight.Medium)
+    Snacks.ALL.forEach { sn ->
+        val fed = pantry.fed[sn.id] ?: 0
+        val line = when {
+            level < sn.unlock -> "🔒 unlocks at level ${sn.unlock}"
+            fed == 0 -> if (sn.treat) "treat · not tried yet" else "everyday food · not tried yet"
+            else -> (if (sn.treat) "treat" else "everyday food") + " · eaten $fed×" +
+                if (pantry.favouriteKnown && pantry.favourite == sn.id) " · ⭐ favourite" else ""
+        }
+        Text("${sn.emoji} ${sn.name} · $line", fontSize = 14.sp, color = if (level < sn.unlock) InkMuted else Ink)
+    }
+    Hint(if (pantry.favouriteKnown) "You found its favourite! It does a binky every time 🥰" else "Its favourite is a secret. It gets extra excited when it eats it, and tells you after a few times.")
+}
+
+@Composable
+private fun ColumnScope.HabitsSection(graph: Graph) {
+    val ctx = LocalContext.current
+    val s by graph.settings.state.collectAsState()
+    var asked by remember { mutableStateOf(0) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { asked++ }
+    val cfg = s.habitsConfig()
+    ToggleRow("Habit reminders", "${s.name} reminds you to drink water, stretch and take a walk", s.habits) { v -> graph.settings.update { it.copy(habits = v) } }
+    val goals = mapOf(Habit.WATER to listOf(6, 8, 10, 12), Habit.STRETCH to listOf(3, 5, 8), Habit.WALK to listOf(2, 3, 5))
+    Habit.entries.forEach { h ->
+        val p = cfg.plan(h)
+        ToggleRow("${h.emoji} ${h.label}", "Every ${every(p.everyMin)} · ${p.goal} a day", s.habitOn[h.id] ?: true, enabled = s.habits) { v ->
+            graph.settings.update { it.copy(habitOn = it.habitOn + (h.id to v)) }
+        }
+        if (s.habits && (s.habitOn[h.id] ?: true)) {
+            ChipRow(Habit.EVERY_CHOICES.map { it.toString() to every(it) }, p.everyMin.toString()) { v ->
+                graph.settings.update { it.copy(habitEvery = it.habitEvery + (h.id to v.toInt())) }
+            }
+            ChipRow(goals.getValue(h).map { it.toString() to "$it a day" }, p.goal.toString()) { v ->
+                graph.settings.update { it.copy(habitGoal = it.habitGoal + (h.id to v.toInt())) }
+            }
+        }
+    }
+    Text("Reminders between", color = Ink, fontWeight = FontWeight.Medium)
+    ChipRow(listOf(7, 8, 9, 10).map { it.toString() to "from $it:00" }, s.habitFrom.toString()) { v -> graph.settings.update { it.copy(habitFrom = v.toInt()) } }
+    ChipRow(listOf(19, 20, 21, 22, 23).map { it.toString() to "until $it:00" }, s.habitTo.toString()) { v -> graph.settings.update { it.copy(habitTo = v.toInt()) } }
+    if (asked >= 0 && Build.VERSION.SDK_INT >= 33 && !HabitNotifier.allowed(ctx)) {
+        Button(onClick = { permission.launch(Manifest.permission.POST_NOTIFICATIONS) }, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text("🔔 Allow reminders when the app is closed")
+        }
+    }
+    Hint("Reminders wait while you focus, in meetings and at bedside. With the app closed they come as a notification with Done and Later buttons (within about 15 minutes of being due).")
+}
+
+private fun every(min: Int): String = when {
+    min < 60 -> "$min min"
+    min % 60 == 0 -> "${min / 60} h"
+    else -> "%.1f h".format(java.util.Locale.US, min / 60f)
 }
 
 @Composable
@@ -234,7 +317,6 @@ private fun ColumnScope.WellnessSection(graph: Graph) {
         if (!ok) toast(ctx, "Calendar reminders need calendar access")
     }
     ToggleRow("20-20-20 eye breaks", "After 20 active minutes at the PC", s.wellnessEyes) { v -> graph.settings.update { it.copy(wellnessEyes = v) } }
-    ToggleRow("Hydration", "Every hour at the PC", s.wellnessWater) { v -> graph.settings.update { it.copy(wellnessWater = v) } }
     ToggleRow("Posture", "Every 45 minutes", s.wellnessPosture) { v -> graph.settings.update { it.copy(wellnessPosture = v) } }
     ToggleRow("Meeting in 5 min", "From your phone calendar (start times only)", s.calendar) { v ->
         if (v && ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
@@ -248,6 +330,7 @@ private fun ColumnScope.WellnessSection(graph: Graph) {
         val (w, b) = when (id) { "50" -> 50 to 10; "15" -> 15 to 3; else -> 25 to 5 }
         graph.settings.update { it.copy(focusWork = w, focusShort = b, focusLong = b * 3) }
     }
+    Hint("Water reminders moved to Habits. Focus tags (📚 Study, 💻 Work…) are on the Focus screen.")
 }
 
 @Composable
@@ -321,7 +404,7 @@ private fun ColumnScope.RulesSection(graph: Graph, onRules: () -> Unit) {
 
 @Composable
 private fun ColumnScope.AboutSection() {
-    Text("Pixel Buddy 2.3", color = Ink, fontWeight = FontWeight.SemiBold)
+    Text("Pixel Buddy 2.4", color = Ink, fontWeight = FontWeight.SemiBold)
     Hint("The screensaver is under Android Settings › Display › Screen saver. The home-screen widget and the Quick Settings tile are in their usual places.")
     Hint("Everything stays on your phone and your PC. If the app ever crashes, opening it again shows the report with Copy and Share buttons.")
 }

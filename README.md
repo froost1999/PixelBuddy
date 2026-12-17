@@ -1,4 +1,4 @@
-# Pixel Buddy 🐰 v2.3
+# Pixel Buddy 🐰 v2.4
 
 A cute 3D-style bunny on your phone that reacts to what you're doing on your PC, keeps
 you company on your desk or bedside, and doubles as a macro pad, meeting panel and
@@ -60,8 +60,56 @@ pythonw companion.py --tray    # tray icon, no console
 | Moods & reactions | Needs & stats (energy, hunger, happiness, XP/levels) that drift even when the app is closed; time of day, weather (rain = umbrella), seasonal outfits (Santa hat in December); typing speed, downloads, PC battery, CPU/GPU heat, build pass/fail via IDE hook; eyes follow your PC mouse; real beat-sync; phone battery/charging, dark room, shake, face-down, tilt; Discord/WhatsApp pings; 20-20-20, hydration, posture and "meeting in 5 min" |
 | Modes | Focus/Pomodoro (side-eye on distractions), Desk dock clock (drift + dimming), Bedside (sleep sounds + sunrise alarm), Meeting (mute, camera, phone DND), PC stats, per-app shortcut pad, Presentation remote (volume keys work as clicker) |
 | Phone extras | Landscape-only layout with a navigation rail, desk clock when charging, screensaver (DreamService), home-screen widget, Quick Settings tile, foreground service to stay connected |
-| Extra cute | Bunny coats and outfits unlocked by level, idle behaviours (yawn, stretch, wiggle, dozing off mid-sentence), pet zones (head, ears, cheeks, tummy), boops and a purr vibration, name + personality |
+| Extra cute | Bunny coats, outfits, room furniture and snacks unlocked by level; real rabbit behaviours (grooming, loaf, flop, binky, zoomies, periscope); pet zones (head, ears, cheeks, nose, tummy, tail) and stroking; a tooth-purr vibration; name + personality |
 | Smart mode | Opt-in screen comments from a vision model, with banking/password windows skipped |
+
+## A bunny that feels alive (v2.4)
+- **Real rabbit body language**, all drawn by the app: washing its face with its paws,
+  pulling an ear down to clean it, standing up on its hind legs to look around (a
+  "periscope"), sitting as a round loaf, the trusting flop onto its side, joyful binkies
+  (a jump with a twist), zoomies, sniffing, ear shakes, a nose that twitches when it's
+  awake (and stops when it's blissed out), and one ear that swivels toward sounds.
+- **Touch answers like a rabbit**: forehead pats close its eyes and lay its ears back
+  (bliss), cheek rubs get a chin rub back, ear strokes flatten its ears then a shake, a nose
+  boop gets a sniff or a tiny sneeze, the tail gets a flick, and the tummy gets a grumpy
+  back-foot thump (most rabbits don't like belly rubs). Drag across its head to **stroke**
+  it; keep petting or stroking and it **melts into a flop**.
+- **It hops around its room** by itself now and then, and hops over when you tap the floor.
+- **Its room**: a window with the real sky (the sun or moon moves with the time; clouds,
+  rain, snow, fog or a storm from your weather), a wooden floor, and furniture unlocked by
+  level: rug (2), plant (3), bunny bed (4, a cushion appears when it naps), fairy lights (5),
+  shelf (6), hay rack (7), cardboard castle (8), floor lamp (10). The room dims at night and
+  the lights glow. Settings › Room & snacks: wallpaper colour and which pieces to show.
+- **Snacks** (tap to feed): hay, romaine, carrot, strawberry, parsley (Lv 2), apple (3),
+  blueberries (4), banana (6), dandelion (8). Like a real rabbit's diet, hay and greens are
+  everyday food and carrots and fruit are treats, three a day. It has a **secret favourite**
+  (extra excited, then a binky; it tells you after a few times) and one it finds "meh".
+- **Body language for events**: a binky for good news (level up, build passed, focus done,
+  habit goal), standing up for a notification or a meeting soon, a thump at a failed build.
+- **Many more lines** (over 500): extra lines for the time of day, the weekday, rain, snow,
+  heat and cold; word pools so the same line comes out a little different; lines for what it's
+  doing by itself ("*washes face* 🫧"); and shuffled decks so a line never repeats before the
+  others have had a turn. New faces: wink, tiny shocked eyes, sobbing, smug, pout, chewing,
+  smirk; new emotes: ? … a cute anger vein, a lightbulb, drifting flowers, a twinkle, dust puffs.
+
+## Habits, focus tags and diary extras (v2.4)
+- **Habit reminders**: water (every hour, 8 a day), stretch (every 1.5 h, 5 a day) and a
+  walk (every 2 h, 3 a day), between 9:00 and 21:00 by default, all adjustable in Settings ›
+  Habits. They wait while you focus, are in a meeting or at bedside. With the app open the
+  bunny reminds you with Done / Later on the stage; with it closed you get one notification
+  with Done and "In 15 min" (allow notifications on Android 13+). The home screen shows
+  today's counts; tap one to log it.
+- **Focus tags**: choose what a session is for (📚 Study, 💻 Work, 📖 Reading, ✍️ Writing, or your
+  own, like 🧠 GRE) on the Focus screen. Stopping early after 5+ minutes still logs those
+  minutes. The diary shows focus by tag per day and as a stacked chart over the week and month.
+- **Year in Pixels** (Diary › Year): every day of the year as a square, coloured by your mood,
+  focus, time together or habits. Tap a square for that day, then open its page.
+- **Badges** (Diary › Badges): 22 to collect, from "First pet" to "Unstoppable" (focus 7 days
+  in a row), "Hydration hero", "Snack explorer" and "Trust flop". Worked out from the diary,
+  so earlier days count too.
+- **Week card** (Diary › Week › 📸 Card): a picture of your week (time together, focus, top tag,
+  mood pixels, pets, water, the bunny) to save or share.
+- CSV export gains water, stretch, walk, snacks, focus by tag, binkies and flops.
 
 ## The bunny and the landscape redesign (v2.3)
 - **Look**: a fluffy bunny with a soft 3D style made only of lighting (no outlines): one
@@ -168,12 +216,14 @@ from the comment.
 ## Tests
 ```
 cd companion && python -m pytest          # 114 tests, incl. a server boot test with a fake socket
-cd android && ./gradlew test              # 78 Kotlin unit tests (rules, protocol, pins, needs, diary, Android-safe regexes, corrupt data…)
+cd android && ./gradlew test              # 108 Kotlin unit tests (rules, every line fills, behaviours, snacks, habits, badges, diary, corrupt data…)
 ```
 Both suites read `protocol/fixtures/`, so the PC and phone can't drift apart silently.
 The on-device test plan is `docs/verification-checklist.md`.
 
 ## Known limits
+- With the app closed, habit reminders come from Android's background scheduler, so they can
+  be up to about 15 minutes late (with the app open they're on time).
 - The bedside alarm rings from the open app (keep it on the charger in Bedside mode); it
   isn't a system alarm.
 - Lock-screen placement of the widget depends on your Android version supporting it.

@@ -21,17 +21,29 @@ import kotlinx.serialization.json.JsonPrimitive
  * A new mood is a new combination of the drawing parts below, so it needs no rebuild.
  */
 object Look {
-    val EYES = setOf("normal", "happy", "sleepy", "wide", "closed", "side", "dizzy", "sparkle", "heart", "teary", "squeeze")
-    val MOUTHS = setOf("smile", "grin", "open", "flat", "frown", "o", "sleepy", "wavy", "cat", "blep")
+    val EYES = setOf(
+        "normal", "happy", "sleepy", "wide", "closed", "side", "dizzy", "sparkle", "heart", "teary", "squeeze",
+        "wink", "dot", "sob", "smug",
+    )
+    val MOUTHS = setOf("smile", "grin", "open", "flat", "frown", "o", "sleepy", "wavy", "cat", "blep", "pout", "chew", "smirk")
     val BROWS = setOf("none", "determined", "worried", "raised")
     val ACCESSORIES = setOf(
         "none", "glasses", "headset", "controller", "sweat", "tear", "umbrella", "sleepmask", "stars",
         "exclaim", "bowl", "battery", "thermometer",
     )
     val MOTIONS = setOf("breathe", "bounce", "shake", "hide", "stretch", "wiggle", "spin", "tilt", "hop")
-    val FX = setOf("zzz", "notes", "sparkles", "rain", "steam", "hearts")
-    /** Little stubby arms: resting at the sides, waving hi, both up, hiding the eyes, holding something. */
-    val PAWS = setOf("rest", "wave", "cheer", "cover", "hold")
+    /** Effects and little emotes that float by the head ("question" = ?, "anger" = a cross vein, "dots" = …). */
+    val FX = setOf(
+        "zzz", "notes", "sparkles", "rain", "steam", "hearts",
+        "question", "anger", "dots", "idea", "flowers", "shine", "puff",
+    )
+    /**
+     * Little stubby arms: resting at the sides, waving hi, both up, hiding the eyes, holding
+     * something, washing the face, tucked to the chest (standing up), tucked away (loaf), holding an ear.
+     */
+    val PAWS = setOf("rest", "wave", "cheer", "cover", "hold", "groom", "tuck", "none", "ear")
+    /** Context keys for "linesWhen": time of day, day of the week, and the weather. */
+    val WHEN = setOf("morning", "afternoon", "evening", "night", "weekend", "monday", "friday", "rain", "snow", "hot", "cold")
     /** Cheeks: soft pink ovals, ovals plus shy "///" lines, or none. */
     val BLUSH = setOf("soft", "lines", "none")
 }
@@ -56,8 +68,13 @@ data class MoodDef(
     val fx: Set<String> = emptySet(),
     val lines: List<String> = listOf("…"),
     val linesBy: Map<String, List<String>> = emptyMap(),
+    val linesWhen: Map<String, List<String>> = emptyMap(),
 ) {
     fun linesFor(personality: String): List<String> = linesBy[personality]?.takeIf { it.isNotEmpty() } ?: lines
+
+    /** The lines to pick from right now: the personality's (or the base) lines, plus any for the moment ([context]). */
+    fun linesFor(personality: String, context: Set<String>): List<String> =
+        linesFor(personality) + context.sorted().flatMap { linesWhen[it].orEmpty() }
 
     companion object {
         val FALLBACK = MoodDef("chill", 0xFFFFC8DDL, lines = listOf("Hi hi! 🐾"), calm = true)
@@ -65,7 +82,15 @@ data class MoodDef(
 }
 
 data class Rule(val mood: String, val conditions: JsonObject)
-data class Reaction(val trigger: String, val mood: String, val seconds: Float, val lines: List<String>)
+data class Reaction(
+    val trigger: String,
+    val mood: String,
+    val seconds: Float,
+    val lines: List<String>,
+    val linesWhen: Map<String, List<String>> = emptyMap(),
+) {
+    fun linesFor(context: Set<String>): List<String> = lines + context.sorted().flatMap { linesWhen[it].orEmpty() }
+}
 data class Personality(val id: String, val name: String, val idleEverySec: Int)
 
 data class Brain(
@@ -76,10 +101,27 @@ data class Brain(
     val notifyApps: Map<String, String>,
     val personalities: Map<String, Personality>,
     val raw: JsonObject,
+    /** Word pools a line can borrow from: "{love}" in a line picks one of pools["love"]. */
+    val pools: Map<String, List<String>> = emptyMap(),
+    /** What the bunny says while it does something on its own ("groom" -> "*washes face*"). */
+    val acts: Map<String, List<String>> = emptyMap(),
 ) {
     fun mood(id: String?): MoodDef = moods[id] ?: moods["chill"] ?: MoodDef.FALLBACK
     fun personality(id: String): Personality =
         personalities[id] ?: personalities["cheerful"] ?: Personality("cheerful", "Cheerful", 35)
+
+    /**
+     * Your edited rules, with anything this app version needs but your copy doesn't have
+     * (new moods, reactions, pools) filled in from the built-in rules, so new features work
+     * even with old custom rules. Your own entries always win.
+     */
+    fun withMissingFrom(default: Brain): Brain = copy(
+        moods = default.moods.filterKeys { it !in moods } + moods,
+        reactions = default.reactions.filterKeys { it !in reactions }.filterValues { it.mood in moods || it.mood in default.moods } + reactions,
+        pools = default.pools + pools,
+        acts = default.acts + acts,
+        personalities = if (personalities.isEmpty()) default.personalities else personalities,
+    )
 }
 
 data class BrainParse(val brain: Brain?, val errors: List<String>, val warnings: List<String>)
@@ -136,8 +178,10 @@ object BrainParser {
                 return@forEach
             }
             val lines = o.arr("lines")?.strings().orEmpty().ifEmpty { moods.getValue(mood).lines }
-            reactions[trigger] = Reaction(trigger, mood, (o.float("seconds") ?: 3f).coerceIn(0.5f, 60f), lines)
+            reactions[trigger] = Reaction(trigger, mood, (o.float("seconds") ?: 3f).coerceIn(0.5f, 60f), lines, linesWhen(o, "reaction $trigger", warnings))
         }
+        val pools = stringLists(root.obj("pools"))
+        val acts = stringLists(root.obj("acts"))
 
         val notify = root.obj("notifyApps")?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.content?.let { k to it } }
             ?.toMap() ?: emptyMap()
@@ -147,7 +191,17 @@ object BrainParser {
         }?.toMap() ?: emptyMap()
 
         if (errors.isNotEmpty()) return BrainParse(null, errors, warnings)
-        return BrainParse(Brain(moods, groups, rules, reactions, notify, personalities, root), errors, warnings)
+        return BrainParse(Brain(moods, groups, rules, reactions, notify, personalities, root, pools, acts), errors, warnings)
+    }
+
+    private fun stringLists(o: JsonObject?): Map<String, List<String>> =
+        o?.mapNotNull { (k, v) -> (v as? JsonArray)?.strings()?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() }?.let { k to it } }
+            ?.toMap() ?: emptyMap()
+
+    private fun linesWhen(o: JsonObject, what: String, w: MutableList<String>): Map<String, List<String>> {
+        val m = stringLists(o.obj("linesWhen"))
+        m.keys.filter { it !in Look.WHEN }.forEach { w += "$what: linesWhen '$it' isn't a moment this app knows (${Look.WHEN.joinToString()})" }
+        return m.filterKeys { it in Look.WHEN }
     }
 
     private fun pick(o: JsonObject, key: String, allowed: Set<String>, default: String, id: String, w: MutableList<String>): String {
@@ -185,6 +239,7 @@ object BrainParser {
             fx = fx,
             lines = o.arr("lines")?.strings()?.ifEmpty { null } ?: listOf("…"),
             linesBy = linesBy,
+            linesWhen = linesWhen(o, "mood $id", w),
         )
     }
 }

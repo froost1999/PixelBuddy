@@ -18,6 +18,7 @@ data class FocusState(
     val cycleDone: Int = 0,   // work sessions in this cycle (long break every N)
     val doneToday: Int = 0,
     val day: String = "",
+    val tag: String = "",     // what this focus is for ("📚 Study"), for the diary
 ) {
     val running get() = phase != FocusPhase.IDLE && pausedRemainingMs == null
     val paused get() = phase != FocusPhase.IDLE && pausedRemainingMs != null
@@ -29,8 +30,15 @@ enum class FocusEvent { WORK_DONE, BREAK_DONE }
 object Focus {
     private fun rollDay(s: FocusState, day: String) = if (s.day == day) s else s.copy(day = day, doneToday = 0)
 
-    fun start(s: FocusState, cfg: FocusConfig, nowMs: Long, day: String): FocusState =
-        rollDay(s, day).copy(phase = FocusPhase.WORK, endsAtMs = nowMs + cfg.lengthMs(FocusPhase.WORK), pausedRemainingMs = null)
+    fun start(s: FocusState, cfg: FocusConfig, nowMs: Long, day: String, tag: String = s.tag): FocusState =
+        rollDay(s, day).copy(phase = FocusPhase.WORK, endsAtMs = nowMs + cfg.lengthMs(FocusPhase.WORK), pausedRemainingMs = null, tag = tag)
+
+    /** How long the current work session has run so far (0 outside work). Used to log a stopped session's minutes. */
+    fun workedMs(s: FocusState, cfg: FocusConfig, nowMs: Long): Long =
+        if (s.phase != FocusPhase.WORK) 0 else (cfg.lengthMs(FocusPhase.WORK) - remainingMs(s, nowMs)).coerceIn(0, cfg.lengthMs(FocusPhase.WORK))
+
+    /** A work session cut short still counts its minutes in the diary if it ran at least this long. */
+    const val PARTIAL_MIN_MS = 5 * 60_000L
 
     fun pause(s: FocusState, nowMs: Long): FocusState =
         if (!s.running) s else s.copy(pausedRemainingMs = (s.endsAtMs - nowMs).coerceAtLeast(0))

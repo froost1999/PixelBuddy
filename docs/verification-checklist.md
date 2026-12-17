@@ -1,4 +1,4 @@
-# Pixel Buddy v2.3 – verification checklist
+# Pixel Buddy v2.4 – verification checklist
 
 Run the automated checks first, then the on-device checks on a Pixel + Windows PC on the
 same Wi-Fi. Tick each box; anything that fails goes back as a bug with the step ID.
@@ -62,9 +62,9 @@ same Wi-Fi. Tick each box; anything that fails goes back as a bug with the step 
 - [ ] F5 "Stay connected in the background" on → notification appears, buddy keeps reacting with the app closed; Stop action turns it off
 
 ## G. Buddy life
-- [ ] G1 Tap head / ears / cheeks / belly → four different reactions; cheek purrs (haptics on)
-- [ ] G2 Leave it alone in a calm mood → yawns, stretches, tail-chases or dozes off mid-sentence
-- [ ] G3 🥕 Feed → tummy meter fills, "Nom nom"; level-up → celebrate; new coat/outfit unlock announced
+- [ ] G1 Tap head / ears / cheeks / nose / tummy / tail → six different answers (see O3); head and cheek purr (haptics on)
+- [ ] G2 Leave it alone in a calm mood → it grooms, cleans an ear, stands up to look around, loafs, yawns or dozes off (see O1)
+- [ ] G3 Tap a snack → tummy meter fills, it munches it; level-up → binky and celebrate; new coat/outfit/furniture/snack unlock announced
 - [ ] G4 Locked coats/outfits show 🔒 with their level; December + Outfit "Seasonal" → Santa hat
 - [ ] G5 Rename + change personality → lines change (e.g. Sassy) and persist after restart
 - [ ] G6 Stats drift with the app closed for a few hours (hungrier, sleepier at night); "I missed you" after 6 h away
@@ -141,3 +141,30 @@ Compare against `PixelBuddy-v2.3-preview.png` (bunny and layout drawn with the a
 - [ ] N11 Diary: Day page in two columns (entry, mood, note, tiles | charts); Week/Month in two columns
 - [ ] N12 Every button and toggle is easy to hit (at least 48 dp); whole settings rows toggle their switch; TalkBack reads the meters and the bunny ("Mochi, feeling chill. Tap to pet.")
 - [ ] N13 A phone with a camera cut-out in landscape: nothing is hidden under it
+
+## O. A bunny that feels alive, habits and diary extras (v2.4)
+Compare against `PixelBuddy-v2.4-preview.png` (room, bunny and actions drawn with the app's own drawing code; the cards around it are a mock-up).
+- [ ] O1 Idle on Home in a calm mood (chill, coding…): over a few minutes it does several of: wash face, clean an ear, stand up and look around, loaf, sniff, ear shake, stretch, yawn; never the same one twice in a row; the bubble sometimes says what it's doing ("*washes face* 🫧")
+- [ ] O2 Love above ~75%: binkies (jump with a twist), zoomies and flops appear; tired or late at night: loafs and dozing; untouched 10+ min: it comes close and nudges ("notice me? 🥺")
+- [ ] O3 Touch: forehead → eyes close, ears back (bliss); cheek → chin rub; ears → flatten then shake; nose → sniff or sneeze; tail → flick or a startled jump; tummy → grumpy thump with a little dust puff and "Hey! Not the tummy! 😤"
+- [ ] O4 Five head/cheek pets within ~12 s (love 40%+) → it flops onto its side with drifting flowers, "*FLOP*… I trust you completely"; stroking its head for ~4 s does the same; the diary counts the flop
+- [ ] O5 Its nose twitches in bursts while awake, fast when sniffing or eating, and stops when its eyes are closed; every 6–15 s one ear swivels to the side and back
+- [ ] O6 Home in Home mode: every 10–20 s it may hop to a new spot (1–4 hops, leaning the way it goes); tap the floor beside it → it hops over; tapping still pets the right spot after it moved; it stays put in Focus, Meeting and when sleepy
+- [ ] O7 The room: window sky matches the time (day blue with sun, dusk orange, night with moon and stars); with weather set, clouds/rain/snow/fog show in the window; at night the room dims and fairy lights and the lamp glow
+- [ ] O8 Furniture unlocks at Lv 2 rug, 3 plant, 4 bed, 5 lights, 6 shelf, 7 hay rack, 8 castle, 10 lamp; Settings › Room & snacks turns each on/off, changes wallpaper, and "Show the room" off brings back the plain mood gradient; with the bed, a cushion appears under it when it loafs or sleeps
+- [ ] O9 Snacks: hay, romaine, carrot, strawberry at Lv 1; locked ones show 🔒 Lv N and can't be tapped; feeding shows it holding the snack and chewing; a 4th fruit/carrot in a day → "Treats are for sometimes! Hay? 🌾" and an ear shake; when full → "I'm stuffed 🥺"
+- [ ] O10 Favourite: one snack makes heart eyes and a binky; after the 3rd time it announces "I think … is my favourite!!", the tile gets a ⭐, Settings shows it; one other snack gets a polite "meh"
+- [ ] O11 Events move its body: notification or meeting soon → it stands up; build/test pass, level up, focus done, habit goal → binky; build/test fail → thump; morning greeting → stretch
+- [ ] O12 Lines: over a long session the bubble rarely repeats; morning/evening/night, Monday/Friday/weekend, rain and hot/cold days get their own lines; no line ever shows "{…}" or a double space
+- [ ] O13 Habits on Home: water / stretch / walk counts with a progress bar; tapping logs one (+2 XP, "Yay! 💧 Water 3 of 8 ✨"); reaching the goal → "goal done for today!!" and a binky
+- [ ] O14 With the app open, a due habit shows on the stage with ✓ Done and Later (Later = again in 15 min); not during focus work, Meeting or Bedside; only between your hours
+- [ ] O15 Android 13+: "Also remind me when the app is closed" asks for notification permission; with the app closed, a reminder arrives within ~15 min of being due with ✓ Done and "In 15 min", which work without opening the app
+- [ ] O16 Settings › Habits: each habit on/off, interval, daily goal, from/until hours; Settings › Wellness no longer has a separate hydration nudge
+- [ ] O17 Focus tags: chips above the timer (📚 Study, 💻 Work…), ✏️ Edit adds/removes tags (at least one stays); start → finish 25 min → today's tag total appears under the timer and in the Day page "Focus by tag"; Stop after 5+ min → "Logged 12 min of 📚 Study 📝"
+- [ ] O18 Diary › Week/Month: "🏷️ Focus by tag" stacked chart, tags keep their colour across weeks, tap a day for the split
+- [ ] O19 Diary › Year: 12 rows of day squares; switch My mood / Focus / Together / Habits; legend matches; tap a square → that day's summary and "Open that day" jumps to its page; ◀ ▶ changes year (not into the future)
+- [ ] O20 Diary › Badges: grid of 22, earned first with "Earned ✨", the rest faded with "x / y" progress; badges for older days appear straight away
+- [ ] O21 Diary › Week › 📸 Card: the preview shows dates, headline, six tiles, seven mood squares, the bunny; Share opens the share sheet (e.g. WhatsApp gets the picture); Save image writes a PNG you can open
+- [ ] O22 CSV export has water, stretch, walk, snacks, focus_tags, binkies, flops columns, and note is still last
+- [ ] O23 Old data: a v2.3 phone updated to 2.4 keeps its diary, level, name, coat and outfit; edited mood rules from before still work and still get the new reactions (snacks, flop, habits)
+- [ ] O24 TalkBack: snack tiles ("Feed Strawberry, a treat, its favourite"), habit buttons ("Water: 3 of 8 today"), the year grid and badges are all read out

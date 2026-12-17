@@ -122,7 +122,7 @@ class BrainRepository(private val context: Context) {
             val b = p.brain
             if (b != null) {
                 warnings.value = p.warnings
-                return b
+                return b.withMissingFrom(default) // older edited rules still get this version's new reactions
             }
         }
         return default
@@ -137,7 +137,7 @@ class BrainRepository(private val context: Context) {
         val b = p.brain
         if (b != null) {
             val saved = writeAtomic(userFile, text)
-            _state.value = b
+            _state.value = b.withMissingFrom(default)
             warnings.value = p.warnings
             if (!saved) return p.copy(warnings = p.warnings + "Couldn't save the file (phone storage full?), so the change lasts until the app restarts")
         }
@@ -190,6 +190,38 @@ class NeedsStore(context: Context, private val io: CoroutineScope) {
             pending = io.launch(Dispatchers.IO) {
                 delay(2_000) // batch rapid pets into one write
                 writeAtomic(file, _state.value.toJson())
+            }
+        }
+        return next
+    }
+}
+
+/**
+ * A small JSON file holding one value (the pantry, the habit counters…), saved in the
+ * background shortly after it changes.
+ */
+class SmallStore<T>(
+    context: Context,
+    private val io: CoroutineScope,
+    name: String,
+    parse: (String?) -> T,
+    private val write: (T) -> String,
+    private val delayMs: Long = 800,
+) {
+    private val file = File(context.filesDir, name)
+    private val _state = MutableStateFlow(parse(runCatching { file.readText() }.getOrNull()))
+    val state: StateFlow<T> = _state.asStateFlow()
+    val value: T get() = _state.value
+    private var pending: Job? = null
+
+    fun update(change: (T) -> T): T {
+        val next = change(_state.value)
+        if (next != _state.value) {
+            _state.value = next
+            pending?.cancel()
+            pending = io.launch(Dispatchers.IO) {
+                delay(delayMs)
+                writeAtomic(file, write(_state.value))
             }
         }
         return next

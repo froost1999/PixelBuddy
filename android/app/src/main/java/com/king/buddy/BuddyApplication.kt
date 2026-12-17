@@ -5,6 +5,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import com.king.buddy.audio.SleepSounds
 import com.king.buddy.audio.SoundFx
+import com.king.buddy.core.care.Pantry
+import com.king.buddy.core.habits.HabitState
 import com.king.buddy.core.pairing.Pairing
 import com.king.buddy.core.pairing.PcProfile
 import com.king.buddy.data.BrainRepository
@@ -13,6 +15,8 @@ import com.king.buddy.data.NeedsStore
 import com.king.buddy.data.PcStore
 import com.king.buddy.data.SettingsStore
 import com.king.buddy.data.SkinRepository
+import com.king.buddy.data.SmallStore
+import com.king.buddy.service.HabitNotifier
 import com.king.buddy.engine.BuddyEngine
 import com.king.buddy.net.BuddyClient
 import com.king.buddy.net.Discovery
@@ -52,6 +56,7 @@ class BuddyApplication : Application() {
                 },
             )
         }
+        runCatching { HabitNotifier.ensureChannel(this) }
         if (CrashLog.has(this)) return // safe mode: show the crash report first
         try {
             val g = Graph(this)
@@ -83,6 +88,8 @@ class Graph(val app: Application) {
     val skins = SkinRepository(app)
     val needs = NeedsStore(app, io)
     val diary = DiaryStore(app, io)
+    val pantry = SmallStore<Pantry>(app, io, "pantry.json", { Pantry.fromJson(it) }, { it.toJson() })
+    val habits = SmallStore<HabitState>(app, io, "habits.json", { HabitState.fromJson(it) }, { it.toJson() }, delayMs = 300)
     val client = BuddyClient { id, pin -> main.launch { pcs.setPin(id, pin) } }
     val sensors = PhoneSensors(app)
     val weather = WeatherRepository()

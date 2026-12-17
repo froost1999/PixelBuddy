@@ -11,8 +11,8 @@ android {
         applicationId = "com.king.buddy"
         minSdk = 26
         targetSdk = 34
-        versionCode = 8
-        versionName = "2.3"
+        versionCode = 9
+        versionName = "2.4"
     }
     signingConfigs {
         getByName("debug") {

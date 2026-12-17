@@ -54,6 +54,66 @@ object DiaryStats {
     fun keys(d: DayView): Float = d.activity.keys.toFloat()
     fun songs(d: DayView): Float = d.activity.songs.toFloat()
     fun pets(d: DayView): Float = (d.buddy?.pets ?: 0).toFloat()
+    fun focusMin(d: DayView): Float = (d.buddy?.focusSec ?: 0) / 60f
+    fun habit(id: String): (DayView) -> Float = { d -> (d.buddy?.habits?.get(id) ?: 0).toFloat() }
+
+    // ------------------------------------------------------------------ focus tags
+    /** Focus seconds per tag over [dates], biggest first. */
+    fun focusByTag(days: Map<String, DayView>, dates: List<LocalDate>): List<Pair<String, Int>> {
+        val out = HashMap<String, Int>()
+        dates.forEach { date -> days[date.toString()]?.buddy?.focusTags?.forEach { (t, s) -> out[t] = (out[t] ?: 0) + s } }
+        return out.entries.sortedByDescending { it.value }.map { it.key to it.value }
+    }
+
+    /**
+     * The tags that get their own colour in a chart, in a fixed order (your tag list's order, so
+     * a tag keeps its colour on every chart and when you filter), at most [max]; the rest fold into "Other".
+     */
+    fun chartTags(yourTags: List<String>, used: Collection<String>, max: Int = 6): List<String> {
+        val ordered = yourTags.filter { it in used } + used.filter { it !in yourTags }.sorted()
+        return ordered.take(max)
+    }
+
+    /** Minutes per chart tag (plus "Other" last) for each date. */
+    fun tagStacks(days: Map<String, DayView>, dates: List<LocalDate>, tags: List<String>): List<List<Float>> =
+        dates.map { date ->
+            val m = days[date.toString()]?.buddy?.focusTags ?: emptyMap()
+            tags.map { (m[it] ?: 0) / 60f } + (m.filterKeys { it !in tags }.values.sum() / 60f)
+        }
+
+    // ------------------------------------------------------------------ year in pixels
+    /** What a Year-in-Pixels square shows. */
+    enum class PixelMetric(val label: String) { MOOD("😊 My mood"), FOCUS("🍅 Focus"), TOGETHER("⏱ Together"), HABITS("💧 Habits") }
+
+    /**
+     * One day's square: null = no page that day, 0 = a page but nothing of this, else a level.
+     * Mood uses your 1..5 rating; the others are 1..4 steps of a single colour.
+     */
+    fun pixel(d: DayView?, metric: PixelMetric): Int? {
+        d ?: return null
+        val b = d.buddy
+        return when (metric) {
+            PixelMetric.MOOD -> b?.myMood
+            PixelMetric.FOCUS -> steps(((b?.focusSec ?: 0) / 60), 30, 60, 120).takeIf { b != null || d.hasAnything }
+            PixelMetric.TOGETHER -> steps(d.activity.activeSec / 60, 60, 180, 360).takeIf { d.hasAnything }
+            PixelMetric.HABITS -> steps(b?.habits?.values?.sum() ?: 0, 4, 8, 12).takeIf { b != null }
+        }
+    }
+
+    private fun steps(v: Int, a: Int, b: Int, c: Int): Int = when {
+        v <= 0 -> 0
+        v < a -> 1
+        v < b -> 2
+        v < c -> 3
+        else -> 4
+    }
+
+    fun pixelLegend(metric: PixelMetric): List<String> = when (metric) {
+        PixelMetric.MOOD -> listOf("😫", "😕", "😐", "🙂", "😄")
+        PixelMetric.FOCUS -> listOf("<30m", "30m+", "1h+", "2h+")
+        PixelMetric.TOGETHER -> listOf("<1h", "1h+", "3h+", "6h+")
+        PixelMetric.HABITS -> listOf("1–3", "4–7", "8–11", "12+")
+    }
 
     fun series(days: Map<String, DayView>, dates: List<LocalDate>, metric: (DayView) -> Float?): List<Float?> =
         dates.map { date -> days[date.toString()]?.let(metric) }
@@ -103,12 +163,15 @@ object DiaryStats {
     fun clock(minuteOfDay: Int): String = "%02d:%02d".format(Locale.US, minuteOfDay / 60, minuteOfDay % 60)
 
     // ------------------------------------------------------------------ export
+    private fun quote(text: String): String = "\"" + text.replace("\"", "\"\"").replace("\n", " ") + "\""
+
     fun csv(days: List<DayView>, groups: Map<String, List<String>>): String {
         val cats = CATEGORIES.map { "${it}_min" }
         val header = listOf("date", "active_min") + cats + listOf(
             "keys", "songs", "focus_sessions", "focus_min", "pets", "feeds", "games", "best_game",
             "builds_passed", "builds_failed", "tests_passed", "tests_failed", "downloads", "sleep_h",
-            "my_mood", "xp_gained", "first_active", "last_active", "from_pc", "note",
+            "my_mood", "xp_gained", "first_active", "last_active", "from_pc",
+            "water", "stretch", "walk", "snacks", "focus_tags", "binkies", "flops", "note",
         )
         val rows = days.sortedBy { it.date }.map { d ->
             val a = d.activity
@@ -123,7 +186,11 @@ object DiaryStats {
                 b?.sleepSec?.takeIf { it > 0 }?.let { "%.2f".format(Locale.US, it / 3600f) } ?: "",
                 b?.myMood?.toString() ?: "", (b?.xpGained ?: 0).toString(),
                 a.first?.let(::clock) ?: "", a.last?.let(::clock) ?: "", if (d.fromPc) "1" else "0",
-                "\"" + (b?.note ?: "").replace("\"", "\"\"").replace("\n", " ") + "\"",
+                (b?.habits?.get("water") ?: 0).toString(), (b?.habits?.get("stretch") ?: 0).toString(), (b?.habits?.get("walk") ?: 0).toString(),
+                quote(b?.snacks?.entries?.joinToString("; ") { "${it.key} ${it.value}" } ?: ""),
+                quote(b?.focusTags?.entries?.joinToString("; ") { "${it.key} ${min(it.value)}m" } ?: ""),
+                (b?.binkies ?: 0).toString(), (b?.flops ?: 0).toString(),
+                quote(b?.note ?: ""),
             )
         }
         return (listOf(header) + rows).joinToString("\n") { it.joinToString(",") } + "\n"

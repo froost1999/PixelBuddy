@@ -43,12 +43,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.king.buddy.Graph
 import com.king.buddy.core.brain.Brain
+import com.king.buddy.core.care.Snacks
+import com.king.buddy.core.diary.Badges
 import com.king.buddy.core.diary.BuddyLog
 import com.king.buddy.core.diary.ChartMath
 import com.king.buddy.core.diary.DayView
 import com.king.buddy.core.diary.DiaryDates
 import com.king.buddy.core.diary.DiaryStats
 import com.king.buddy.core.diary.DiaryWriter
+import com.king.buddy.core.diary.WeekRecaps
+import com.king.buddy.core.habits.Habit
 import com.king.buddy.core.engine.Lines
 import com.king.buddy.core.settings.BuddySettings
 import com.king.buddy.core.skins.Skins
@@ -90,8 +94,10 @@ fun DiaryScreen(graph: Graph) {
     val brain by graph.brain.state.collectAsState()
     val ui by graph.engine.ui.collectAsState()
     val days = remember(version) { graph.diary.views() }
+    val pantry by graph.pantry.state.collectAsState()
     val today = LocalDate.now()
     var range by rememberSaveable { mutableStateOf("day") }
+    var card by remember { mutableStateOf(false) }
     var dayText by rememberSaveable { mutableStateOf(today.toString()) }
     val day = LocalDate.parse(dayText).let { if (it.isAfter(today)) today else it }
     LaunchedEffect(Unit) { graph.engine.syncDiaryNow() }
@@ -109,7 +115,8 @@ fun DiaryScreen(graph: Graph) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("📔 ${settings.name}'s diary", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f),
                 maxLines = 1)
-            ChipRow(listOf("day" to "Day", "week" to "Week", "month" to "Month"), range) { range = it }
+            ChipRow(listOf("day" to "Day", "week" to "Week", "month" to "Month", "year" to "Year", "badges" to "Badges"), range) { range = it }
+            if (range == "week") TextButton(onClick = { card = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("📸 Card") }
             TextButton(onClick = { export.launch("pixelbuddy-diary-$today.csv") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("⬇️ CSV") }
         }
         if (days.values.none { it.hasAnything }) {
@@ -122,10 +129,13 @@ fun DiaryScreen(graph: Graph) {
             when (range) {
                 "week" -> RangePage(days, today, 7, brain, settings)
                 "month" -> RangePage(days, today, 30, brain, settings)
+                "year" -> YearPage(days, today) { d -> dayText = d.toString(); range = "day" }
+                "badges" -> BadgesPage(Badges.all(days, ui.needs.level, pantry))
                 else -> DayPage(graph, days, day, today, brain, settings, ui) { dayText = it.toString() }
             }
         }
     }
+    if (card) WeekCardDialog(graph, WeekRecaps.of(days, today), ui) { card = false }
 }
 
 // ====================================================================== Day
@@ -249,6 +259,18 @@ private fun DayPage(
         }
     }
 
+    if (log.focusTags.isNotEmpty()) {
+        val tags = DiaryStats.chartTags(settings.focusTags, log.focusTags.keys)
+        ChartCard("🍅 Focus by tag", "${minutes(log.focusSec)} of focus") {
+            RankedBars(
+                log.focusTags.entries.sortedByDescending { it.value }.map { (t, sec) ->
+                    Ranked(t, sec, tags.indexOf(t).takeIf { it >= 0 }?.let { ChartInk.Categories[it] } ?: ChartInk.Other)
+                },
+                ::minutes, swatches = true,
+            )
+        }
+    }
+
     if (a.songs > 0 || a.musicSec > 0) {
         ChartCard("🎵 Music", "${a.songs} songs · ${minutes(a.musicSec)} of music" + if (a.plays > a.songs) " · ${a.plays} plays" else "") {
             if (a.artists.isNotEmpty()) RankedBars(a.artists.take(5).map { Ranked(it.first, it.second) }, { "$it plays" })
@@ -288,9 +310,15 @@ private fun littleThings(view: DayView, b: BuddyLog): List<String> {
             b.feeds.takeIf { it > 0 }?.let { "🥕 fed ${times(it)}" },
         )
         if (play.isNotEmpty()) add(play.joinToString(" · "))
+        if (b.snacks.isNotEmpty()) add("🍽️ " + b.snacks.entries.sortedByDescending { it.value }.joinToString(", ") { (id, n) ->
+            (Snacks.byId(id)?.let { "${it.emoji} ${it.name}" } ?: id) + if (n > 1) " ×$n" else ""
+        })
+        if (b.habits.isNotEmpty()) add(Habit.entries.mapNotNull { h -> b.habits[h.id]?.let { "${h.emoji} ${h.label} $it" } }.joinToString(" · "))
+        val joy = listOfNotNull(b.binkies.takeIf { it > 0 }?.let { "🐇 ${it} binky" + if (it > 1) "s" else "" }, b.flops.takeIf { it > 0 }?.let { "🫠 $it flop" + if (it > 1) "s" else "" })
+        if (joy.isNotEmpty()) add(joy.joinToString(" · "))
         if (b.focusSec > 0) add("🍅 ${minutes(b.focusSec)} of focus")
         val nudges = listOfNotNull(
-            b.nudges["eyes"]?.let { "👀 eye breaks $it" }, b.nudges["water"]?.let { "💧 water $it" },
+            b.nudges["eyes"]?.let { "👀 eye breaks $it" }, b.nudges["water"]?.let { "💧 water reminders $it" },
             b.nudges["posture"]?.let { "🧘 posture $it" },
         )
         if (nudges.isNotEmpty()) add(nudges.joinToString(" · "))
@@ -362,6 +390,29 @@ private fun RangePage(days: Map<String, DayView>, today: LocalDate, n: Int, brai
 
     SeriesCard("🍅 Focus sessions", focus.map { it ?: 0f }, xLabels, ::label, n, ::num, wholeSteps = true,
         empty = "No focus sessions yet. Try 🍅 Focus mode on the main screen.", value = ::sessions)
+
+    val byTag = DiaryStats.focusByTag(days, dates)
+    if (byTag.isNotEmpty()) {
+        val tags = DiaryStats.chartTags(settings.focusTags, byTag.map { it.first })
+        val stacks = DiaryStats.tagStacks(days, dates, tags)
+        val colors = ChartInk.Categories.take(tags.size) + ChartInk.Other
+        val hasOther = stacks.any { it.last() > 0f }
+        var sel by remember(n) { mutableStateOf<Int?>(null) }
+        val readout = sel?.let { i ->
+            val parts = (tags + "Other").mapIndexed { k, t -> t to stacks[i][k] }.filter { it.second > 0f }
+            "${label(i)} · " + if (parts.isEmpty()) "no focus" else parts.joinToString(", ") { "${it.first} ${minutes((it.second * 60).roundToInt())}" }
+        } ?: byTag.take(3).joinToString(" · ") { "${it.first} ${minutes(it.second)}" }
+        val maxMin = stacks.maxOf { it.sum() }
+        val step = ChartMath.minuteStep(maxMin)
+        ChartCard("🏷️ Focus by tag", readout) {
+            StackedChart(
+                stacks, colors, step, { if (step >= 60f) "${(it / 60f).roundToInt()}h" else "${it.roundToInt()}m" },
+                xLabels, sel, { sel = it },
+                description = "Focus minutes per day split by tag, last $n days. Most: ${byTag.first().first}.",
+            )
+            Legend(tags.mapIndexed { i, t -> t to colors[i] } + if (hasOther) listOf("Other" to ChartInk.Other) else emptyList())
+        }
+    }
 
     }
     Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {

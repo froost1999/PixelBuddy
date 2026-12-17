@@ -134,7 +134,8 @@ class BrainTest {
     fun personalityLinesAndPlaceholders() {
         val d = MoodDirector(Random(1))
         val sassy = d.frame(brain, online, "Mochi", "sassy", 0)
-        assertTrue(sassy.line in brain.mood("chill").linesBy.getValue("sassy"))
+        // the line comes from the sassy deck (slots like {name} or {love} already filled in)
+        assertTrue(sassy.line, brain.mood("chill").linesBy.getValue("sassy").any { templateMatches(it, sassy.line) })
         val cheerful = MoodDirector(Random(2)).frame(brain, online, "Mochi", "cheerful", 0)
         assertFalse(cheerful.line.contains("{"))
     }
@@ -159,4 +160,8 @@ class BrainTest {
         val lines = (0..3).map { d.frame(brain, online, "Mochi", "cheerful", it * 1_000L).line }
         assertTrue(lines.toSet().size > 1)
     }
+
+    /** Every fixed piece of the template appears in the line (the slots in between can be anything). */
+    private fun templateMatches(template: String, line: String): Boolean =
+        template.split(Regex("\\{\\w+\\}")).map { it.trim() }.filter { it.isNotEmpty() }.all { it in line }
 }
