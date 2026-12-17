@@ -25,7 +25,7 @@ object DiaryWriter {
 
         if (a.activeSec >= 60) {
             val cats = DiaryStats.categories(a, groups).filter { it.value > 0 }.toList().sortedByDescending { it.second }
-            val (topCat, topSec) = cats.first()
+            val (topCat, topSec) = cats.firstOrNull() ?: ("other" to a.activeSec)
             val topApp = DiaryStats.topApps(a, 1).firstOrNull()?.first
             val where = if (topApp != null && topApp != "Other") " in $topApp" else ""
             val span = if (a.first != null && a.last != null && a.last > a.first) {

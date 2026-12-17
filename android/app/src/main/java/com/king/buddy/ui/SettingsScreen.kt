@@ -74,7 +74,11 @@ fun SettingsScreen(graph: Graph, onBack: () -> Unit, onPair: () -> Unit, onRules
     }
     val importFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
-        val text = ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: return@rememberLauncherForActivityResult
+        val text = runCatching { ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull()
+        if (text == null) {
+            toast("Couldn't read that file")
+            return@rememberLauncherForActivityResult
+        }
         val skinWarnings = graph.skins.import(text)
         if (skinWarnings != null) {
             toast("Skins added" + if (skinWarnings.isNotEmpty()) " (${skinWarnings.size} warnings)" else " 🎨")
@@ -85,8 +89,8 @@ fun SettingsScreen(graph: Graph, onBack: () -> Unit, onPair: () -> Unit, onRules
     }
     val exportRules = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri ?: return@rememberLauncherForActivityResult
-        ctx.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(graph.brain.currentText()) }
-        toast("Rules exported")
+        val ok = runCatching { ctx.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(graph.brain.currentText()) } }.isSuccess
+        toast(if (ok) "Rules exported" else "Couldn't save the file")
     }
 
     Column(
@@ -175,7 +179,7 @@ fun SettingsScreen(graph: Graph, onBack: () -> Unit, onPair: () -> Unit, onRules
             val listenerOn = NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
             ToggleRow("Perk up on Discord/WhatsApp pings", if (listenerOn) "Only the app name is used, never the message" else "Needs notification access (tap to grant)",
                 s.notifyMirror && listenerOn) { v ->
-                if (v && !listenerOn) ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                if (v && !listenerOn) openSystemScreen(ctx, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
                 graph.settings.update { it.copy(notifyMirror = v) }
             }
         }

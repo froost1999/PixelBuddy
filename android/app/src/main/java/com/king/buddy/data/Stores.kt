@@ -23,8 +23,11 @@ import java.util.UUID
 
 private const val PREFS = "buddy"
 
-/** Writes to a temp file and renames, so a crash mid-save never leaves half a file. */
-internal fun writeAtomic(file: File, text: String) {
+/**
+ * Writes to a temp file and renames, so a crash mid-save never leaves half a file.
+ * Never throws (a full disk must not crash the app); returns false if the save failed.
+ */
+internal fun writeAtomic(file: File, text: String): Boolean = try {
     file.parentFile?.mkdirs()
     val tmp = File(file.parentFile, file.name + ".tmp")
     tmp.writeText(text)
@@ -32,6 +35,9 @@ internal fun writeAtomic(file: File, text: String) {
         file.writeText(text)
         tmp.delete()
     }
+    true
+} catch (e: Exception) {
+    false
 }
 
 class SettingsStore(context: Context) {
@@ -112,7 +118,7 @@ class BrainRepository(private val context: Context) {
 
     private fun loadInitial(): Brain {
         if (userFile.exists()) {
-            val p = BrainParser.parse(userFile.readText())
+            val p = BrainParser.parse(runCatching { userFile.readText() }.getOrDefault(""))
             val b = p.brain
             if (b != null) {
                 warnings.value = p.warnings
@@ -123,16 +129,17 @@ class BrainRepository(private val context: Context) {
     }
 
     val isCustom: Boolean get() = userFile.exists()
-    fun currentText(): String = if (userFile.exists()) userFile.readText() else defaultText
+    fun currentText(): String = if (userFile.exists()) runCatching { userFile.readText() }.getOrDefault(defaultText) else defaultText
 
     /** Saves only if the text parses; returns the parse result either way so the editor can show problems. */
     fun save(text: String): BrainParse {
         val p = BrainParser.parse(text)
         val b = p.brain
         if (b != null) {
-            writeAtomic(userFile, text)
+            val saved = writeAtomic(userFile, text)
             _state.value = b
             warnings.value = p.warnings
+            if (!saved) return p.copy(warnings = p.warnings + "Couldn't save the file (phone storage full?), so the change lasts until the app restarts")
         }
         return p
     }
@@ -155,7 +162,7 @@ class SkinRepository(private val context: Context) {
         val bundled = Skins.parse(context.assets.open("buddy/skins.json").bufferedReader().use { it.readText() }).first
             ?: SkinPack.EMPTY
         val extra = dir.listFiles().orEmpty().filter { it.name.endsWith(".json") }.sortedBy { it.name }
-        return extra.fold(bundled) { acc, f -> Skins.parse(f.readText()).first?.let(acc::merge) ?: acc }
+        return extra.fold(bundled) { acc, f -> Skins.parse(runCatching { f.readText() }.getOrDefault("")).first?.let(acc::merge) ?: acc }
     }
 
     /** Returns warnings, or null if the file isn't a skin pack. */
@@ -170,7 +177,7 @@ class SkinRepository(private val context: Context) {
 
 class NeedsStore(context: Context, private val io: CoroutineScope) {
     private val file = File(context.filesDir, "needs.json")
-    private val _state = MutableStateFlow(if (file.exists()) Needs.fromJson(file.readText()) else Needs())
+    private val _state = MutableStateFlow(Needs.fromJson(runCatching { file.readText() }.getOrNull()))
     val state: StateFlow<Needs> = _state.asStateFlow()
     val value: Needs get() = _state.value
     private var pending: Job? = null

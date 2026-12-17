@@ -66,7 +66,7 @@ class CalendarWatcher(private val context: Context) {
                     if (begin >= nowMs) out += c.getLong(0) to ((begin - nowMs) / 60_000L).toInt()
                 }
             }
-        } catch (e: SecurityException) {
+        } catch (e: Exception) { // no permission, or a calendar provider that misbehaves
             return emptyList()
         }
         return out

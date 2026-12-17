@@ -157,7 +157,7 @@ from the comment.
 ## Tests
 ```
 cd companion && python -m pytest          # 114 tests, incl. a server boot test with a fake socket
-cd android && ./gradlew test              # 77 Kotlin unit tests (rules, protocol, pins, needs, diary, Android-safe regexes…)
+cd android && ./gradlew test              # 79 Kotlin unit tests (rules, protocol, pins, needs, diary, Android-safe regexes, corrupt data…)
 ```
 Both suites read `protocol/fixtures/`, so the PC and phone can't drift apart silently.
 The on-device test plan is `docs/verification-checklist.md`.

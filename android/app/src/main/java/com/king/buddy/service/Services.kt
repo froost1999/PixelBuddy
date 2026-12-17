@@ -74,11 +74,18 @@ class BuddyService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
         if (!ready) {
+            // Safe mode after a crash. Android still expects startForeground() from a service it was
+            // asked to start in the foreground, or it kills the app, so show a plain notification and stop.
+            runCatching {
+                val n = NotificationCompat.Builder(this, BuddyApplication.CHANNEL_SERVICE)
+                    .setSmallIcon(R.drawable.ic_paw).setContentTitle("Pixel Buddy").setContentText("Open the app").build()
+                ServiceCompat.startForeground(this, NOTIFICATION_ID, n, type)
+            }
             stopSelf()
             return
         }
-        val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(null), type)
         graph.acquire("service")
         scope.launch {

@@ -45,16 +45,21 @@ class BuddyApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         CrashLog.install(this)
-        if (CrashLog.has(this)) return // safe mode: show the crash report first
-        try {
+        runCatching { // needed even in safe mode, so a restarted service can show its notification
             getSystemService(NotificationManager::class.java).createNotificationChannel(
                 NotificationChannel(CHANNEL_SERVICE, "Stay connected", NotificationManager.IMPORTANCE_LOW).apply {
                     description = "Keeps Pixel Buddy connected to your PC in the background"
                 },
             )
-            graphOrNull = Graph(this)
+        }
+        if (CrashLog.has(this)) return // safe mode: show the crash report first
+        try {
+            val g = Graph(this)
+            graphOrNull = g // set before anything runs, so widgets and services see a ready buddy
+            g.start()
             NeedsWorker.schedule(this)
         } catch (e: Throwable) {
+            graphOrNull = null
             CrashLog.record(this, "main (start-up)", e)
         }
     }
@@ -134,8 +139,10 @@ class Graph(val app: Application) {
                     }
                 }
         }
-        engine.start { holders.value.isNotEmpty() }
     }
+
+    /** Starts the buddy's loop. Called once the app holds this Graph (not from init). */
+    fun start() = engine.start { holders.value.isNotEmpty() }
 
     /** Handles a scanned QR / pixelbuddy:// link. Returns the saved PC, or null if it wasn't valid. */
     fun pairFromUri(text: String): PcProfile? {

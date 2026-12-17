@@ -82,12 +82,14 @@ fun MeetingPanel(graph: Graph, ui: BuddyUi) {
             BigButton("📷\nCamera", on, 110.dp, 84.dp, 18) { graph.engine.send(Cmd.MEETING_CAMERA) }
             BigButton(if (dnd) "🔕\nDND on" else "🔔\nDND off", true, 110.dp, 84.dp, 18) {
                 if (!nm.isNotificationPolicyAccessGranted) {
-                    ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    openSystemScreen(ctx, Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
                 } else {
-                    nm.setInterruptionFilter(
-                        if (dnd) NotificationManager.INTERRUPTION_FILTER_ALL else NotificationManager.INTERRUPTION_FILTER_PRIORITY,
-                    )
-                    dnd = !dnd
+                    val ok = runCatching {
+                        nm.setInterruptionFilter(
+                            if (dnd) NotificationManager.INTERRUPTION_FILTER_ALL else NotificationManager.INTERRUPTION_FILTER_PRIORITY,
+                        )
+                    }.isSuccess
+                    if (ok) dnd = !dnd
                 }
             }
         }

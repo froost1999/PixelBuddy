@@ -99,7 +99,9 @@ private fun YLabels(ticks: List<Pair<Float, String>>, min: Float, max: Float, he
         val pad = 6.dp.roundToPx()
         layout(c.maxWidth, c.maxHeight) {
             ticks.zip(placeables).forEach { (t, p) ->
-                val y = (c.maxHeight * (1f - (t.first - min) / (max - min))).roundToInt() - p.height / 2
+                val frac = (t.first - min) / (max - min)
+                if (!frac.isFinite()) return@forEach // empty or flat axis: no label rather than a crash
+                val y = (c.maxHeight * (1f - frac)).roundToInt() - p.height / 2
                 p.placeRelative((c.maxWidth - p.width - pad).coerceAtLeast(0), y.coerceIn(0, (c.maxHeight - p.height).coerceAtLeast(0)))
             }
         }

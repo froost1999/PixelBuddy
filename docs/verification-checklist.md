@@ -124,3 +124,4 @@ Compare against `PixelBuddy-v2.2-diary-preview.png` (rendered from the same char
 - [ ] M3 "Clear and close", then open the app: it starts normally (no report screen)
 - [ ] M4 While the report is showing, the widget says "Open Pixel Buddy 🐾", and the tile, screensaver and background service stay idle (no second crash)
 - [ ] M5 (regression, v2.2.2) The app opens past start-up on Android 17; `AndroidRegexTest` passes in CI (it fails if any `Regex("…")` has a brace Android's ICU engine rejects)
+- [ ] M6 (v2.2.3) CI runs `CorruptDataTest` (no parser throws on damaged saved data or PC messages) and `AndroidRegexTest`; see `docs/audit.md` for what was checked
