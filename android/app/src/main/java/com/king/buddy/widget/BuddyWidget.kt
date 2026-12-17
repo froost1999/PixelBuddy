@@ -38,7 +38,8 @@ private val Ink = Color(0xFF3B2F40)
 /** Home-screen (and, where the OS allows, lock-screen) widget: mood, line and stats. */
 class BuddyWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val graph = (context.applicationContext as BuddyApplication).graph
+        val graph = (context.applicationContext as BuddyApplication).graphOrNull
+            ?: return provideContent { androidx.glance.text.Text("Open Pixel Buddy 🐾") }
         val ui = graph.engine.ui.value
         val name = graph.settings.value.name
         provideContent { Content(ui, name) }

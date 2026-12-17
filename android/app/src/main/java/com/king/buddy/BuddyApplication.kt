@@ -33,18 +33,30 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class BuddyApplication : Application() {
-    lateinit var graph: Graph
+    /**
+     * Null only in "safe mode": the last run crashed, so nothing starts until you've seen the
+     * report (CrashActivity). Background parts (service, widget, tile, worker) check this.
+     */
+    var graphOrNull: Graph? = null
         private set
+    val graph: Graph
+        get() = graphOrNull ?: throw IllegalStateException("Pixel Buddy is in safe mode after a crash")
 
     override fun onCreate() {
         super.onCreate()
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL_SERVICE, "Stay connected", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Keeps Pixel Buddy connected to your PC in the background"
-            },
-        )
-        graph = Graph(this)
-        NeedsWorker.schedule(this)
+        CrashLog.install(this)
+        if (CrashLog.has(this)) return // safe mode: show the crash report first
+        try {
+            getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(CHANNEL_SERVICE, "Stay connected", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "Keeps Pixel Buddy connected to your PC in the background"
+                },
+            )
+            graphOrNull = Graph(this)
+            NeedsWorker.schedule(this)
+        } catch (e: Throwable) {
+            CrashLog.record(this, "main (start-up)", e)
+        }
     }
 
     companion object {

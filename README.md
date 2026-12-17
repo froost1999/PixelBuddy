@@ -167,6 +167,8 @@ The on-device test plan is `docs/verification-checklist.md`.
   isn't a system alarm.
 - Lock-screen placement of the widget depends on your Android version supporting it.
 - Rive animations are not in this version; the buddy is still drawn with Canvas.
+- If the app ever crashes, opening it again shows the error with Copy and Share buttons
+  (nothing else starts until you tap "Clear and close"), so you can send it without a PC.
 - Sleep in progress is kept in memory: if Android kills the app overnight in Bedside mode,
   that night isn't counted.
 - Diary pages are kept until you clear the app's data (about 5 KB a day, so a couple of MB a year).

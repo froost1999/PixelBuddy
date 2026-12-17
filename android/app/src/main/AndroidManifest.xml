@@ -41,6 +41,12 @@
             </intent-filter>
         </activity>
 
+        <!-- Shows the last crash report (Copy / Share) instead of crashing again. -->
+        <activity
+            android:name=".CrashActivity"
+            android:exported="false"
+            android:label="Pixel Buddy crash report" />
+
         <service
             android:name=".service.BuddyService"
             android:exported="false"

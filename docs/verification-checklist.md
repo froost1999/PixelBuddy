@@ -117,3 +117,9 @@ Compare against `PixelBuddy-v2.2-diary-preview.png` (rendered from the same char
 - [ ] L14 After 20:00 with 30+ min together, opening the app shows the recap line once ("We did 2 h 40 min together today!…"); not again that day
 - [ ] L15 `features.diary: false` in `config.json` → no diary folder, no `diary` capability; the phone falls back to its own counting
 - [ ] L16 Midnight while the app is open: new day starts on both sides; yesterday's page is complete
+
+## M. Crash report (v2.2.1)
+- [ ] M1 If the app crashes, opening it again shows "Pixel Buddy crashed" with the full error, instead of crashing again
+- [ ] M2 Copy puts the report on the clipboard; Share opens the share sheet with it
+- [ ] M3 "Clear and close", then open the app: it starts normally (no report screen)
+- [ ] M4 While the report is showing, the widget says "Open Pixel Buddy 🐾", and the tile, screensaver and background service stay idle (no second crash)

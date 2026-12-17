@@ -81,6 +81,6 @@ class NotificationMirror : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.isOngoing || sbn.packageName == packageName) return
         if ((sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
-        (application as BuddyApplication).graph.onPhoneNotification(sbn.packageName)
+        (application as BuddyApplication).graphOrNull?.onPhoneNotification(sbn.packageName)
     }
 }

@@ -40,6 +40,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 private val Context.graph: Graph get() = (applicationContext as BuddyApplication).graph
+/** False in safe mode (after a crash, until the report has been seen). */
+private val Context.ready: Boolean get() = (applicationContext as BuddyApplication).graphOrNull != null
 
 private fun openAppIntent(context: Context): PendingIntent = PendingIntent.getActivity(
     context, 0,
@@ -72,6 +74,10 @@ class BuddyService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        if (!ready) {
+            stopSelf()
+            return
+        }
         val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(null), type)
         graph.acquire("service")
@@ -84,6 +90,7 @@ class BuddyService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!ready) return START_NOT_STICKY
         if (intent?.action == ACTION_STOP) {
             graph.settings.update { it.copy(keepAlive = false) }
             stopSelf()
@@ -93,7 +100,7 @@ class BuddyService : Service() {
     }
 
     override fun onDestroy() {
-        graph.release("service")
+        if (ready) graph.release("service")
         scope.cancel()
         super.onDestroy()
     }
@@ -130,6 +137,10 @@ class BuddyDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner {
         isInteractive = false
         isFullscreen = true
         isScreenBright = false
+        if (!ready) {
+            finish()
+            return
+        }
         val view = ComposeView(this).apply {
             setViewTreeLifecycleOwner(this@BuddyDream)
             setViewTreeSavedStateRegistryOwner(this@BuddyDream)
@@ -140,6 +151,7 @@ class BuddyDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner {
 
     override fun onDreamingStarted() {
         super.onDreamingStarted()
+        if (!ready) return
         graph.acquire("dream")
         registry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
@@ -148,7 +160,7 @@ class BuddyDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner {
     override fun onDreamingStopped() {
         registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         registry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
-        graph.release("dream")
+        if (ready) graph.release("dream")
         super.onDreamingStopped()
     }
 
@@ -165,6 +177,7 @@ class BuddyTile : TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
+        if (!ready) return
         val s = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also { scope = it }
         graph.acquire("tile")
         job = s.launch { graph.engine.ui.collect { render(it) } }
@@ -174,7 +187,7 @@ class BuddyTile : TileService() {
         job?.cancel()
         scope?.cancel()
         scope = null
-        graph.release("tile")
+        if (ready) graph.release("tile")
         super.onStopListening()
     }
 

@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit
 /** Every ~15 minutes: let the buddy get hungry/sleepy even when the app is closed, then refresh the widget. */
 class NeedsWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        val graph = (applicationContext as BuddyApplication).graph
+        val graph = (applicationContext as BuddyApplication).graphOrNull ?: return Result.success()
         withContext(Dispatchers.Main) { graph.engine.tickNeeds(System.currentTimeMillis()) }
         runCatching { BuddyWidget().updateAll(applicationContext) }
         return Result.success()
