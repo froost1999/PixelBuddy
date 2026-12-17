@@ -1,0 +1,31 @@
+{
+  "version": 2,
+  "cert_fingerprint": "391f1c153efccc25c7948f0dc798c91dda56236da825ecc40e4db36ebde3d23f",
+  "pc_to_phone": [
+    {"name": "hello", "expect": "Hello", "msg": {"type": "hello", "v": 2, "host": "KRUT-PC", "caps": ["state", "media", "typing", "cursor", "audio", "mic", "battery", "temps", "download", "hook", "macros", "meeting", "slides", "smart"], "launch": ["browser", "spotify"]}},
+    {"name": "state", "expect": "State", "msg": {"type": "event", "v": 2, "source": "system", "kind": "state", "ts": 1765900000.0, "payload": {"app": "code.exe", "cpu": 12.5, "idle": 3}}},
+    {"name": "now_playing", "expect": "NowPlaying", "msg": {"type": "event", "v": 2, "source": "media", "kind": "now_playing", "ts": 1765900000.0, "payload": {"title": "Artist - Song"}}},
+    {"name": "now_playing_stopped", "expect": "NowPlaying", "msg": {"type": "event", "v": 2, "source": "media", "kind": "now_playing", "ts": 1765900000.0, "payload": {"title": null}}},
+    {"name": "typing", "expect": "Typing", "msg": {"type": "event", "v": 2, "source": "input", "kind": "typing", "ts": 1765900000.0, "payload": {"cpm": 310}}},
+    {"name": "cursor", "expect": "Cursor", "msg": {"type": "event", "v": 2, "source": "input", "kind": "cursor", "ts": 1765900000.0, "payload": {"x": -0.25, "y": 0.5}}},
+    {"name": "audio_level", "expect": "Audio", "msg": {"type": "event", "v": 2, "source": "audio", "kind": "level", "ts": 1765900000.0, "payload": {"level": 0.42}}},
+    {"name": "mic", "expect": "Mic", "msg": {"type": "event", "v": 2, "source": "audio", "kind": "mic", "ts": 1765900000.0, "payload": {"muted": true}}},
+    {"name": "battery", "expect": "Battery", "msg": {"type": "event", "v": 2, "source": "system", "kind": "battery", "ts": 1765900000.0, "payload": {"percent": 14, "plugged": false}}},
+    {"name": "temps", "expect": "Temps", "msg": {"type": "event", "v": 2, "source": "system", "kind": "temps", "ts": 1765900000.0, "payload": {"cpu": 71.0, "gpu": 64.0, "gpu_load": 38.0}}},
+    {"name": "download", "expect": "Download", "msg": {"type": "event", "v": 2, "source": "system", "kind": "download", "ts": 1765900000.0, "payload": {"ext": "zip"}}},
+    {"name": "build_fail", "expect": "Hook", "msg": {"type": "event", "v": 2, "source": "hook", "kind": "build", "ts": 1765900000.0, "payload": {"status": "fail", "label": "app"}}},
+    {"name": "macros", "expect": "Macros", "msg": {"type": "event", "v": 2, "source": "macros", "kind": "layout", "ts": 1765900000.0, "payload": {"app": "code", "title": "VS Code", "buttons": [{"id": "palette", "label": "Palette"}, {"id": "term", "label": "Terminal"}]}}},
+    {"name": "smart", "expect": "Smart", "msg": {"type": "event", "v": 2, "source": "smart", "kind": "comment", "ts": 1765900000.0, "payload": {"text": "ooh, spreadsheet time"}}},
+    {"name": "diary_days", "expect": "Diary", "msg": {"type": "event", "v": 2, "source": "diary", "kind": "days", "ts": 1765900000.0, "payload": {"days": [{"date": "2026-12-16", "apps": {"code": 5700, "chrome": 1500, "ms-teams": 1800}, "hours": [{}, {}, {}, {}, {}, {}, {}, {}, {}, {"code": 2400, "chrome": 600}, {"code": 3300}, {}, {}, {}, {"ms-teams": 1800, "chrome": 900}, {}, {}, {}, {}, {}, {}, {}, {}, {}], "keys": 12400, "songs": 14, "plays": 20, "top_songs": [["Artist - Song", 3]], "artists": [["Artist", 9]], "music_sec": 5400, "hooks": {"build": {"pass": 4, "fail": 1}, "test": {"pass": 2}}, "downloads": 2, "first": 545, "last": 1310}]}}},
+    {"name": "future_kind", "expect": "Unknown", "msg": {"type": "event", "v": 3, "source": "pc", "kind": "hologram", "ts": 1765900000.0, "payload": {"x": 1}}},
+    {"name": "legacy_state", "expect": "State+NowPlaying", "msg": {"type": "state", "app": "code.exe", "cpu": 12.5, "idle": 3, "now_playing": "Artist - Song"}}
+  ],
+  "phone_to_pc": [
+    {"name": "auth", "msg": {"type": "auth", "token": "abcd2345", "v": 2, "client": "android", "caps": ["events", "cursor", "audio", "temps", "smart"]}},
+    {"name": "auth_v1", "msg": {"type": "auth", "token": "abcd2345"}},
+    {"name": "cmd", "msg": {"type": "cmd", "name": "macro", "arg": "palette"}},
+    {"name": "cmd_no_arg", "msg": {"type": "cmd", "name": "playpause"}},
+    {"name": "subscribe", "msg": {"type": "subscribe", "topics": ["cursor", "audio"]}},
+    {"name": "diary_request", "msg": {"type": "diary", "since": "2026-12-01", "limit": 30}}
+  ]
+}
